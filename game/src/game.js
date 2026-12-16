@@ -424,15 +424,23 @@
   }
   function win() {
     mode = "win"; MoonpawAudio.stopTheftAlarm(); MoonpawAudio.win();
-    const rank = seen === 0 && alarms === 0 ? "S" : seen <= 1 && alarms === 0 ? "A" : alarms <= 1 ? "B" : "C";
+    // Rank canon: ghost + par time. S = unseen inside par, A = unseen or
+    // nearly, inside 1.5x par; slow ghosts drop to A, loud runs to B/C.
+    const par = 80 + levelIdx * 4;
+    const ghost = seen === 0 && alarms === 0;
+    const rank = ghost && elapsed <= par ? "S"
+      : alarms === 0 && elapsed <= par * 1.5 ? "A"
+      : alarms <= 1 ? "B" : "C";
     const score = Math.max(400, 10000 - Math.round(elapsed) * 22 - seen * 900 - alarms * 1400 + lootGot * 650);
     $("rankBig").textContent = rank;
     $("rankBig").style.color = rank === "S" ? "#2ee6c8" : rank === "A" ? "#7fd8ff" : "#ffb340";
     $("winTitle").innerHTML = rank === "S" ? "GHOST <span>GETAWAY</span>" : "CLEAN <span>GETAWAY</span>";
-    $("winLine").textContent = rank === "S" ? "Ghost. Not a whisker was seen."
+    $("winLine").textContent = rank === "S" ? "Ghost, inside par. Not a whisker was seen."
+      : ghost ? "A ghost, but slower than par (" + Math.floor(par / 60) + ":" + String(par % 60).padStart(2, "0") + ")."
       : rank === "A" ? "Nearly a ghost — one shadow too many."
       : "Out with the sapphire, if not with your dignity.";
-    $("stTime").textContent = Math.floor(elapsed / 60) + ":" + String(Math.floor(elapsed % 60)).padStart(2, "0");
+    $("stTime").textContent = Math.floor(elapsed / 60) + ":" + String(Math.floor(elapsed % 60)).padStart(2, "0") +
+      " / par " + Math.floor(par / 60) + ":" + String(par % 60).padStart(2, "0");
     $("stSeen").textContent = seen;
     $("stLoot").textContent = lootGot + "/" + level.loot.length;
     $("stScore").textContent = score.toLocaleString("en-US");
@@ -665,10 +673,11 @@
         $("timerVal").textContent = fmt(Math.max(0, escapeT));
         $("timerVal").style.color = escapeT <= 10 ? "#ff6b57" : "#ffb340";
       } else {
-        $("timerLab").textContent = "HEIST TIME";
-        $("timerLab").style.color = "#9fd8e8";
+        const par = 80 + levelIdx * 4;
+        $("timerLab").textContent = "HEIST TIME · PAR " + fmt(par);
+        $("timerLab").style.color = elapsed > par ? "#ffb340" : "#9fd8e8";
         $("timerVal").textContent = fmt(elapsed);
-        $("timerVal").style.color = "#fff";
+        $("timerVal").style.color = elapsed > par ? "#ffb340" : "#fff";
       }
     } else tp.style.display = "none";
     $("eclipseLab").textContent = eclipseOn ? "ECLIPSE!" : "ECLIPSE IN";
