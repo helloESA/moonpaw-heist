@@ -57,6 +57,7 @@
   let mapGroup = null, mapDoors = [], mapHover = -1;
   function clearLevel() {
     if (mapGroup) { scene.remove(mapGroup); mapGroup = null; mapDoors = []; }
+    MoonpawAudio.stopTheftAlarm();
     $("mapTitle").style.display = "none";
     $("mapBack2Btn").style.display = "none";
     $("mapTip").style.display = "none";
@@ -93,6 +94,7 @@
         wait: 0, tx: 0, tz: 0, phase: Math.random() * 9, speedMul: dd.speed, barked: false };
     });
     alarms = 0; seen = 0; lootGot = 0; elapsed = 0; detectMax = 0; escapeT = -1;
+    MoonpawAudio.stopTheftAlarm();
     eclipseOn = false; eclipseT = Math.min(24, level.eclipseEvery);
     $("levelSub").innerHTML = "Heist " + (idx + 1) + " · " + level.name + " · <b>GHOST</b>";
     setObjective("Steal the <b>Star Sapphire</b>, then slip out the <b>teal arch</b>.");
@@ -296,10 +298,11 @@
       if (e.code === "Space") tossPebble();
       if (e.code === "KeyE") interact();
       if (e.code === "KeyR") startLevel(levelIdx);
-      if (e.code === "KeyP" || e.code === "Escape") { mode = "pause"; showScreen("pauseScreen"); }
+      if (e.code === "KeyP" || e.code === "Escape") { mode = "pause"; showScreen("pauseScreen"); MoonpawAudio.stopTheftAlarm(); }
     } else if (mode === "tutorial" && e.code === "Escape") endTutorial(true);
     else if (mode === "pause" && (e.code === "KeyP" || e.code === "Escape")) {
       mode = "play"; showScreen(null);
+      if (P.hasGem) MoonpawAudio.startTheftAlarm();
     } else if (mode === "title" && (e.code === "Enter" || e.code === "Space")) startLevel(Math.min(save.unlocked, 23));
   });
   addEventListener("keyup", e => keys[e.code] = false);
@@ -355,7 +358,7 @@
   $("mapBack2Btn").onclick = () => { clearLevel(); startLevel(0); mode = "title"; showScreen("titleScreen"); };
   $("winMapBtn").onclick = () => buildMap();
   $("pauseMapBtn").onclick = () => buildMap();
-  $("resumeBtn").onclick = () => { mode = "play"; showScreen(null); };
+  $("resumeBtn").onclick = () => { mode = "play"; showScreen(null); if (P.hasGem) MoonpawAudio.startTheftAlarm(); };
   $("nextBtn").onclick = () => startLevel(Math.min(levelIdx + 1, 23));
 
   function tossPebble() {
@@ -381,7 +384,7 @@
       P.hasGem = true; world.gem.visible = false; cat.userData.sack.visible = true;
       MoonpawAudio.gem();
       escapeT = Math.max(28, 46 - levelIdx); tickT = 0;
-      setTimeout(() => { if (mode === "play" && P.hasGem) MoonpawAudio.theftAlarm(); }, 350);
+      setTimeout(() => { if (mode === "play" && P.hasGem) MoonpawAudio.startTheftAlarm(); }, 350);
       toast("🔔 THEFT ALARM! The museum wakes — lockdown in " + Math.round(escapeT) + "s!");
       setObjective("Alarm bells ringing! Reach the <b>teal arch</b> before <span class='warn'>lockdown</span>.");
       noiseRing(level.gem.x, level.gem.z, 0xff6b57);
@@ -411,7 +414,7 @@
     noiseRing(P.x, P.z, 0xff6b57);
   }
   function win() {
-    mode = "win"; MoonpawAudio.win();
+    mode = "win"; MoonpawAudio.stopTheftAlarm(); MoonpawAudio.win();
     const rank = seen === 0 && alarms === 0 ? "S" : seen <= 1 && alarms === 0 ? "A" : alarms <= 1 ? "B" : "C";
     const score = Math.max(400, 10000 - Math.round(elapsed) * 22 - seen * 900 - alarms * 1400 + lootGot * 650);
     $("rankBig").textContent = rank;
