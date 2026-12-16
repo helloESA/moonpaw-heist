@@ -19,6 +19,13 @@ import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
+// MOONPAW HEIST — a true-3D stealth caper: the cat burglar crosses the Velvet
+// Museum in the statue's shadow while a moonbeam sweeps the hall, waits for the
+// eclipse, lifts the Star Sapphire, and slips out the teal arch before the
+// lockdown timer seals the wing. 24 heists, 88 loot, ghost S-rank on par time.
+const ENTRY_TITLE = 'MOONPAW HEIST — 24 heists, sweeping moonbeam, fire-alarm lockdown, ghost S-rank';
+console.log(`packing ${ENTRY_TITLE}`);
+
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
