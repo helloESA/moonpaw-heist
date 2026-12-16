@@ -121,23 +121,23 @@
     mode = "map"; showScreen(null);
     $("mapTitle").style.display = "block";
     $("mapBack2Btn").style.display = "block";
-    setObjective("Four wings, twelve doors. <b>Click a door</b> to begin that heist.");
+    setObjective("Eight wings, twenty-four doors. <b>Click a door</b> to begin that heist.");
     mapGroup = new THREE.Group();
-    const wingColors = [0x93355a, 0x14666b, 0x3a4a8f, 0xa97e2f];
+    const wingColors = [0x93355a, 0x14666b, 0x3a4a8f, 0xa97e2f, 0x7c4a9e, 0x2e7d6b, 0xb3542a, 0xc9a24d];
     const wingNames = ["VELVET WING", "PORTRAIT WING", "ARMOR WING", "CROWN WING"];
     const rankColors = { S: 0x2ee6c8, A: 0x7fd8ff, B: 0xffb340, C: 0xff6b57 };
     const M = MoonpawActors.material, mesh = MoonpawActors.mesh;
     // Cat statue watching over the map.
     const catStatue = MoonpawActors.buildCat();
-    catStatue.scale.setScalar(1.5); catStatue.position.set(0, 0, 6.1);
+    catStatue.scale.setScalar(1.25); catStatue.position.set(-10.1, 0, 6.2);
     catStatue.rotation.y = Math.PI;
     mapGroup.add(catStatue);
-    const plinth = mesh(new THREE.CylinderGeometry(1.05, 1.3, 0.5, 8), M(0x39468c), 0, 0.25, 6.1);
+    const plinth = mesh(new THREE.CylinderGeometry(0.9, 1.12, 0.5, 8), M(0x39468c), -10.1, 0.25, 6.2);
     mapGroup.add(plinth);
     catStatue.position.y = 0.5;
     MoonpawLevels.levels.forEach((lv, i) => {
-      const row = i < 6 ? 0 : 1, col = i % 6;
-      const x = -8.75 + col * 3.5, z = row === 0 ? -3.9 : 1.9;
+      const row = Math.floor(i / 6), col = i % 6;
+      const x = -8.75 + col * 3.5, z = -5.3 + row * 3.55;
       const locked = i > save.unlocked;
       const wing = Math.floor(i / 3);
       const door = new THREE.Group(); door.position.set(x, 0, z);
@@ -178,6 +178,7 @@
         M(locked ? 0x2b3050 : 0x2ee6c8, locked ? {} : { emissive: 0x2ee6c8, emissiveIntensity: 0.4 }),
         0, 0.06, 1.35);
       door.add(stone);
+      door.scale.setScalar(0.8);
       door.userData = { idx: i, portal, locked };
       mapGroup.add(door); mapDoors.push(door);
     });
@@ -234,7 +235,7 @@
     } else if (mode === "tutorial" && e.code === "Escape") endTutorial(true);
     else if (mode === "pause" && (e.code === "KeyP" || e.code === "Escape")) {
       mode = "play"; showScreen(null);
-    } else if (mode === "title" && (e.code === "Enter" || e.code === "Space")) startLevel(Math.min(save.unlocked, 11));
+    } else if (mode === "title" && (e.code === "Enter" || e.code === "Space")) startLevel(Math.min(save.unlocked, 23));
   });
   addEventListener("keyup", e => keys[e.code] = false);
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -258,7 +259,7 @@
     mapHover = hits.length ? hits[0].object.userData.levelIdx : -1;
     mapDoors.forEach(d => {
       const on = d.userData.idx === mapHover;
-      d.scale.setScalar(on ? 1.09 : 1);
+      d.scale.setScalar(on ? 0.87 : 0.8);
       d.userData.portal.material.opacity = d.userData.locked ? 0.55 : on ? 0.75 : 0.4;
     });
     const tip = $("mapTip");
@@ -275,7 +276,7 @@
       renderer.domElement.style.cursor = locked ? "default" : "pointer";
     } else { tip.style.display = "none"; renderer.domElement.style.cursor = "default"; }
   });
-  $("playBtn").onclick = () => { MoonpawAudio.ensure(); startLevel(Math.min(save.unlocked, 11)); };
+  $("playBtn").onclick = () => { MoonpawAudio.ensure(); startLevel(Math.min(save.unlocked, 23)); };
   $("trainBtn").onclick = () => { MoonpawAudio.ensure(); startTutorial(); };
   $("skipBtn").onclick = () => endTutorial(true);
   $("mapBtn").onclick = () => { MoonpawAudio.ensure(); buildMap(); };
@@ -284,7 +285,7 @@
   $("winMapBtn").onclick = () => buildMap();
   $("pauseMapBtn").onclick = () => buildMap();
   $("resumeBtn").onclick = () => { mode = "play"; showScreen(null); };
-  $("nextBtn").onclick = () => startLevel(Math.min(levelIdx + 1, 11));
+  $("nextBtn").onclick = () => startLevel(Math.min(levelIdx + 1, 23));
 
   function tossPebble() {
     if (pebble || (mode !== "play" && mode !== "tutorial")) return;
@@ -347,10 +348,10 @@
     $("stSeen").textContent = seen;
     $("stLoot").textContent = lootGot + "/" + level.loot.length;
     $("stScore").textContent = score.toLocaleString("en-US");
-    $("nextBtn").textContent = levelIdx >= 11 ? "Replay the crown" : "Next heist";
+    $("nextBtn").textContent = levelIdx >= 23 ? "Replay the throne" : "Next heist";
     const order = { S: 4, A: 3, B: 2, C: 1 };
     if (!save.ranks[levelIdx] || order[rank] > order[save.ranks[levelIdx]]) save.ranks[levelIdx] = rank;
-    save.unlocked = Math.max(save.unlocked, Math.min(levelIdx + 1, 11));
+    save.unlocked = Math.max(save.unlocked, Math.min(levelIdx + 1, 23));
     localStorage.setItem("moonpaw", JSON.stringify(save));
     showScreen("winScreen");
   }
@@ -706,8 +707,8 @@
       setObjective("Sapphire in the sack. Reach the <b>teal arch</b> — <span class='warn'>the hound is close</span>.");
       update(0.016); guards.forEach(paintCone);
     } else if (n === 3) {
-      startLevel(2); save.unlocked = Math.max(save.unlocked, 7);
-      save.ranks = { 0: "S", 1: "S", 2: "A", 3: "S", 4: "B", 5: "A", 6: "S" };
+      startLevel(2); save.unlocked = Math.max(save.unlocked, 15);
+      save.ranks = { 0: "S", 1: "S", 2: "A", 3: "S", 4: "B", 5: "A", 6: "S", 7: "A", 8: "S", 9: "B", 10: "A", 11: "S", 12: "A", 13: "S" };
       buildMap();
     } else if (n === 4) {
       startLevel(5); elapsed = 42; seen = 0; alarms = 0; lootGot = level.loot.length;
