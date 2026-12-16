@@ -102,7 +102,7 @@
   }
   function setObjective(html) { $("objective").innerHTML = html; }
   function showScreen(id) {
-    ["titleScreen", "mapScreen", "winScreen", "pauseScreen"].forEach(s =>
+    ["titleScreen", "mapScreen", "winScreen", "pauseScreen", "overScreen"].forEach(s =>
       $(s).classList.toggle("on", s === id));
   }
   function textSprite(lines, colors, w) {
@@ -358,6 +358,8 @@
   $("mapBack2Btn").onclick = () => { clearLevel(); startLevel(0); mode = "title"; showScreen("titleScreen"); };
   $("winMapBtn").onclick = () => buildMap();
   $("pauseMapBtn").onclick = () => buildMap();
+  $("overRetryBtn").onclick = () => startLevel(levelIdx);
+  $("overMapBtn").onclick = () => buildMap();
   $("resumeBtn").onclick = () => { mode = "play"; showScreen(null); if (P.hasGem) MoonpawAudio.startTheftAlarm(); };
   $("nextBtn").onclick = () => startLevel(Math.min(levelIdx + 1, 23));
 
@@ -412,6 +414,13 @@
     guards.concat(dogs).forEach(a => { a.state = "patrol"; a.detect = 0; });
     cams.forEach(c => c.detect = 0);
     noiseRing(P.x, P.z, 0xff6b57);
+  }
+  function gameOver() {
+    mode = "over";
+    MoonpawAudio.stopTheftAlarm();
+    MoonpawAudio.alarm();
+    $("timerPlaque").style.display = "none";
+    showScreen("overScreen");
   }
   function win() {
     mode = "win"; MoonpawAudio.stopTheftAlarm(); MoonpawAudio.win();
@@ -509,12 +518,7 @@
         tickT -= dt;
         if (tickT <= 0) { tickT = 1; MoonpawAudio.tick(); }
       }
-      if (escapeT <= 0) {
-        escapeT = 22;
-        raiseAlarm("Lockdown! The wing seals shut.");
-        guards.concat(dogs).forEach(g => investigate(g, P.x, P.z));
-        toast("Lockdown sealed the wing — " + Math.round(escapeT) + "s before the next sweep!");
-      }
+      if (escapeT <= 0) gameOver();
     }
     // Eclipse cycle + sweeping moonbeam.
     eclipseT -= dt;
