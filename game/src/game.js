@@ -121,6 +121,10 @@
     mode = "map"; showScreen(null);
     $("mapTitle").style.display = "block";
     $("mapBack2Btn").style.display = "block";
+    $("mapTitle").innerHTML =
+      "<div style='font-family:Fredoka;font-weight:700;font-size:30px;color:#fff;letter-spacing:1px'>" +
+      "THE <span style='color:#ffb340'>HEIST MAP</span></div>" +
+      "<div style='font-size:13px;font-weight:700;color:#bcd2ff'>Walk the museum wings — click a glowing door to start that heist</div>";
     setObjective("Eight wings, twenty-four doors. <b>Click a door</b> to begin that heist.");
     mapGroup = new THREE.Group();
     const wingColors = [0x93355a, 0x14666b, 0x3a4a8f, 0xa97e2f, 0x7c4a9e, 0x2e7d6b, 0xb3542a, 0xc9a24d];
@@ -222,6 +226,64 @@
     return dist2(px, pz, x1 + dx * t, z1 + dz * t);
   }
 
+
+  // ---------- gallery: your stolen sapphires on museum pedestals ----------
+  function buildGallery() {
+    clearLevel();
+    mode = "gallery"; showScreen(null);
+    $("mapTitle").style.display = "block";
+    $("mapBack2Btn").style.display = "block";
+    const done = Object.keys(save.ranks).length;
+    const ghosts = Object.values(save.ranks).filter(r => r === "S").length;
+    const relics = Object.values(save.loot || {}).reduce((a, b) => a + b, 0);
+    $("mapTitle").innerHTML =
+      "<div style='font-family:Fredoka;font-weight:700;font-size:30px;color:#fff;letter-spacing:1px'>" +
+      "THE <span style='color:#2ee6c8'>GALLERY</span></div>" +
+      "<div style='font-size:13px;font-weight:700;color:#bcd2ff'>" + done + "/24 sapphires stolen · " +
+      ghosts + " ghost S-ranks · " + relics + "/64 relics pocketed</div>";
+    setObjective("Every pedestal is a heist. <b>Empty ones are still waiting</b>, little thief.");
+    mapGroup = new THREE.Group();
+    const rankColors = { S: 0x2ee6c8, A: 0x7fd8ff, B: 0xffb340, C: 0xff6b57 };
+    const M = MoonpawActors.material, mesh = MoonpawActors.mesh;
+    const catStatue = MoonpawActors.buildCat();
+    catStatue.scale.setScalar(1.25); catStatue.position.set(-10.1, 0.5, 6.2);
+    catStatue.rotation.y = Math.PI;
+    mapGroup.add(catStatue);
+    mapGroup.add(mesh(new THREE.CylinderGeometry(0.9, 1.12, 0.5, 8), M(0x39468c), -10.1, 0.25, 6.2));
+    MoonpawLevels.levels.forEach((lv, i) => {
+      const row = Math.floor(i / 6), col = i % 6;
+      const x = -8.75 + col * 3.5, z = -5.3 + row * 3.55;
+      const rank = save.ranks[i];
+      const item = new THREE.Group(); item.position.set(x, 0, z);
+      item.add(mesh(new THREE.CylinderGeometry(0.62, 0.82, 1.15, 8), M(rank ? 0x2c2560 : 0x1e2247), 0, 0.58, 0));
+      item.add(mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.13, 8),
+        M(rank ? 0xc9a24d : 0x39468c, { metalness: 0.55 }), 0, 1.2, 0));
+      const gem = mesh(new THREE.OctahedronGeometry(rank ? 0.46 : 0.34),
+        rank ? M(rankColors[rank], { emissive: rankColors[rank], emissiveIntensity: 0.95, roughness: 0.15 })
+             : M(0x2b3568, { transparent: true, opacity: 0.45, roughness: 0.9 }),
+        0, 1.95, 0);
+      gem.scale.y = 1.5; gem.castShadow = false; gem.name = "spin";
+      gem.userData.levelIdx = i;
+      item.add(gem);
+      if (rank) {
+        const glow = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.92, 28),
+          new THREE.MeshBasicMaterial({ color: rankColors[rank], transparent: true, opacity: 0.55,
+            side: THREE.DoubleSide, depthWrite: false }));
+        glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06; glow.renderOrder = 2;
+        item.add(glow);
+      }
+      const label = textSprite(
+        ["HEIST " + (i + 1) + (rank ? " · " + rank : " · —"), lv.name],
+        ["#9fd8e8", rank ? "#ffffff" : "#8b93b8"], 2.9);
+      label.position.y = 3.1;
+      item.add(label);
+      item.scale.setScalar(0.85);
+      item.userData = { idx: i, portal: gem, locked: !rank };
+      mapGroup.add(item); mapDoors.push(item);
+    });
+    scene.add(mapGroup);
+  }
+
   // ---------- input ----------
   addEventListener("keydown", e => {
     keys[e.code] = true;
@@ -252,34 +314,40 @@
     if (mode === "map" && mapHover >= 0 && mapHover <= save.unlocked) startLevel(mapHover);
   });
   addEventListener("pointermove", e => {
-    if (mode !== "map" || !mapDoors.length) return;
+    if ((mode !== "map" && mode !== "gallery") || !mapDoors.length) return;
     ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects(mapDoors.map(d => d.userData.portal));
     mapHover = hits.length ? hits[0].object.userData.levelIdx : -1;
     mapDoors.forEach(d => {
       const on = d.userData.idx === mapHover;
-      d.scale.setScalar(on ? 0.87 : 0.8);
+      d.scale.setScalar(on ? (mode === "gallery" ? 0.93 : 0.87) : (mode === "gallery" ? 0.85 : 0.8));
       d.userData.portal.material.opacity = d.userData.locked ? 0.55 : on ? 0.75 : 0.4;
     });
     const tip = $("mapTip");
     if (mapHover >= 0) {
       const lv = MoonpawLevels.levels[mapHover];
       const locked = mapHover > save.unlocked;
+      const gal = mode === "gallery";
       tip.innerHTML = "<b style='font-family:Fredoka;font-size:17px;color:#fff'>Heist " + (mapHover + 1) +
         " · " + lv.name + "</b><br><span style='font-size:13px;font-weight:700;color:#bcd2ff'>" + lv.desc +
         "</span><br><b style='color:#ffb340;font-size:13px'>" +
-        (locked ? "Locked — finish the wing before" : save.ranks[mapHover] ? "Rank " + save.ranks[mapHover] + " · click to replay" : "Click to start") + "</b>";
+        (gal ? (save.ranks[mapHover] ? "Sapphire stolen · Rank " + save.ranks[mapHover] +
+            " · relics " + ((save.loot || {})[mapHover] || 0) + "/" + lv.loot.length
+          : "Pedestal empty — not yet stolen")
+        : locked ? "Locked — finish the wing before" : save.ranks[mapHover] ? "Rank " + save.ranks[mapHover] + " · click to replay" : "Click to start") + "</b>";
       tip.style.display = "block";
       tip.style.left = Math.min(e.clientX + 18, innerWidth - 300) + "px";
       tip.style.top = (e.clientY + 16) + "px";
-      renderer.domElement.style.cursor = locked ? "default" : "pointer";
+      renderer.domElement.style.cursor = (mode === "gallery" || locked) ? "default" : "pointer";
     } else { tip.style.display = "none"; renderer.domElement.style.cursor = "default"; }
   });
   $("playBtn").onclick = () => { MoonpawAudio.ensure(); startLevel(Math.min(save.unlocked, 23)); };
   $("trainBtn").onclick = () => { MoonpawAudio.ensure(); startTutorial(); };
   $("skipBtn").onclick = () => endTutorial(true);
   $("mapBtn").onclick = () => { MoonpawAudio.ensure(); buildMap(); };
+  $("galleryBtn").onclick = () => { MoonpawAudio.ensure(); buildGallery(); };
+  $("winGalleryBtn").onclick = () => buildGallery();
   $("mapBackBtn").onclick = () => { mode = "title"; showScreen("titleScreen"); };
   $("mapBack2Btn").onclick = () => { clearLevel(); startLevel(0); mode = "title"; showScreen("titleScreen"); };
   $("winMapBtn").onclick = () => buildMap();
@@ -352,6 +420,8 @@
     const order = { S: 4, A: 3, B: 2, C: 1 };
     if (!save.ranks[levelIdx] || order[rank] > order[save.ranks[levelIdx]]) save.ranks[levelIdx] = rank;
     save.unlocked = Math.max(save.unlocked, Math.min(levelIdx + 1, 23));
+    save.loot = save.loot || {};
+    save.loot[levelIdx] = Math.max(save.loot[levelIdx] || 0, lootGot);
     localStorage.setItem("moonpaw", JSON.stringify(save));
     showScreen("winScreen");
   }
@@ -672,7 +742,7 @@
       world.portal.material.opacity = 0.24 + Math.sin(clock * 3) * 0.09;
       world.group.traverse(o => { if (o.name === "spin") o.rotation.y += dt * 0.9; });
     }
-    if (mode === "map") {
+    if (mode === "map" || mode === "gallery") {
       const a = Math.sin(clock * 0.11) * 0.34;
       camera.position.set(Math.sin(a) * 25, 16.5 + Math.sin(clock * 0.07) * 1.2, Math.cos(a) * 25);
       camera.lookAt(0, 1.1, -0.6);
@@ -710,6 +780,11 @@
       startLevel(2); save.unlocked = Math.max(save.unlocked, 15);
       save.ranks = { 0: "S", 1: "S", 2: "A", 3: "S", 4: "B", 5: "A", 6: "S", 7: "A", 8: "S", 9: "B", 10: "A", 11: "S", 12: "A", 13: "S" };
       buildMap();
+    } else if (n === 5) {
+      startLevel(2); save.unlocked = 15;
+      save.ranks = { 0: "S", 1: "S", 2: "A", 3: "S", 4: "B", 5: "A", 6: "S", 7: "A", 8: "S", 9: "B", 10: "A", 11: "S", 12: "A", 13: "S" };
+      save.loot = { 0: 2, 1: 2, 2: 1, 3: 3, 4: 2, 5: 3, 6: 2, 7: 3, 8: 2, 9: 3, 10: 2, 11: 3, 12: 2, 13: 3 };
+      buildGallery();
     } else if (n === 4) {
       startLevel(5); elapsed = 42; seen = 0; alarms = 0; lootGot = level.loot.length;
       P.hasGem = true; win();

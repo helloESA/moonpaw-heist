@@ -16,7 +16,7 @@ Star Sapphire, and slip out the teal arch unseen.
 - Owl cameras, laser tripwires you crawl under, pebble distractions
 - Detection that fills, pauses, and forgives — break line of sight to recover
 - 88 loot: 64 relics + 24 Star Sapphires
-- Animated training simulation + immersive 3D heist map of glowing wing doors
+- Animated training simulation, immersive 3D heist map, and a gallery of stolen sapphires
 - Procedural WebAudio: soft paws, guard footsteps, alarms, loot chimes
 
 Play: open `game/index.html` in a desktop browser (offline, no network requests).
