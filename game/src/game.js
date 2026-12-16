@@ -1,0 +1,528 @@
+// game.js — MOONPAW HEIST core: prowl, detection, moonbeam & eclipse, scoring.
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const dist2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+  const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const shot = new URLSearchParams(location.search).get("shot");
+
+  // ---------- renderer / scene ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  $("stage").appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x131a42);
+  scene.fog = new THREE.Fog(0x131a42, 46, 95);
+  const camera = new THREE.PerspectiveCamera(41, innerWidth / innerHeight, 0.1, 220);
+  const camBase = new THREE.Vector3(0, 18.5, 23.5);
+  camera.position.copy(camBase); camera.lookAt(0, 0.6, -1.1);
+  const hemi = new THREE.HemisphereLight(0xaebfff, 0x241a52, 0.95); scene.add(hemi);
+  const moonLight = new THREE.DirectionalLight(0xdfe9ff, 1.3);
+  moonLight.position.set(11, 20, 7); moonLight.castShadow = true;
+  moonLight.shadow.mapSize.set(2048, 2048);
+  Object.assign(moonLight.shadow.camera, { left: -16, right: 16, top: 14, bottom: -14, far: 60 });
+  moonLight.shadow.bias = -0.0004;
+  scene.add(moonLight);
+  const warm = new THREE.PointLight(0xffb340, 0.32, 30); warm.position.set(0, 6.5, 3); scene.add(warm);
+  MoonpawWorld.buildHall(scene);
+  addEventListener("resize", () => {
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  // ---------- state ----------
+  const save = JSON.parse(localStorage.getItem("moonpaw") || '{"unlocked":0,"ranks":{}}');
+  let mode = "title"; // title | map | play | pause | win
+  let levelIdx = 0, level = null, world = null;
+  let cat = null, guards = [], cams = [], dogs = [];
+  const P = { x: 0, z: 0, angle: 0, speed: 0, sneak: false, hasGem: false, moving: false };
+  let alarms = 0, seen = 0, lootGot = 0, elapsed = 0, detectMax = 0;
+  let eclipseT = 24, eclipseOn = false, beamX = 0, inBeam = false;
+  let pebble = null, rings = [], laserCooldown = 0, stepT = 0, guardStepT = 0, toastT = 0;
+  const keys = {};
+  let aim = { x: 3, z: 0 };
+
+  function toast(msg) {
+    const el = $("toast"); el.textContent = msg; el.classList.add("show"); toastT = 2.4;
+  }
+  function clearLevel() {
+    if (world) scene.remove(world.group);
+    guards.concat(cams, dogs).forEach(a => scene.remove(a.model));
+    if (cat) scene.remove(cat);
+    rings.forEach(r => scene.remove(r.mesh)); rings = [];
+    if (pebble) { scene.remove(pebble.mesh); pebble = null; }
+    guards = []; cams = []; dogs = [];
+  }
+  function startLevel(idx) {
+    clearLevel();
+    levelIdx = idx; level = MoonpawLevels.levels[idx];
+    world = MoonpawWorld.buildLevel(scene, level);
+    cat = MoonpawActors.buildCat(); cat.userData.baseScale = 1.38; scene.add(cat);
+    P.x = level.start.x; P.z = level.start.z; P.angle = Math.PI / 2; P.hasGem = false;
+    cat.userData.sack.visible = false;
+    guards = level.guards.map(gd => {
+      const model = MoonpawActors.buildGuard(gd.type); model.userData.baseScale = 1.22; scene.add(model);
+      return { kind: "guard", type: gd.type, model, path: gd.path, wp: 1 % gd.path.length,
+        x: gd.path[0][0], z: gd.path[0][1], angle: 0, detect: 0, state: "patrol",
+        wait: 0, tx: 0, tz: 0, phase: Math.random() * 9, speedMul: gd.speed, saidQ: false };
+    });
+    cams = level.cams.map(cd => {
+      const model = MoonpawActors.buildOwlCam();
+      model.position.set(cd.x, 3.15, cd.z); scene.add(model);
+      return { kind: "cam", model, x: cd.x, z: cd.z, base: cd.base, sweep: cd.sweep,
+        angle: cd.base, detect: 0, phase: Math.random() * 9, saidQ: false };
+    });
+    dogs = level.dogs.map(dd => {
+      const model = MoonpawActors.buildDog(); model.userData.baseScale = 1.3; scene.add(model);
+      return { kind: "dog", type: "hound", model, path: dd.path, wp: 1 % dd.path.length,
+        x: dd.path[0][0], z: dd.path[0][1], angle: 0, detect: 0, state: "patrol",
+        wait: 0, tx: 0, tz: 0, phase: Math.random() * 9, speedMul: dd.speed, barked: false };
+    });
+    alarms = 0; seen = 0; lootGot = 0; elapsed = 0; detectMax = 0;
+    eclipseOn = false; eclipseT = Math.min(24, level.eclipseEvery);
+    $("levelSub").innerHTML = "Heist " + (idx + 1) + " · " + level.name + " · <b>GHOST</b>";
+    setObjective("Steal the <b>Star Sapphire</b>, then slip out the <b>teal arch</b>.");
+    mode = "play"; showScreen(null);
+  }
+  function setObjective(html) { $("objective").innerHTML = html; }
+  function showScreen(id) {
+    ["titleScreen", "mapScreen", "winScreen", "pauseScreen"].forEach(s =>
+      $(s).classList.toggle("on", s === id));
+  }
+  function buildMap() {
+    const grid = $("levelGrid"); grid.innerHTML = "";
+    MoonpawLevels.levels.forEach((lv, i) => {
+      const locked = i > save.unlocked;
+      const b = document.createElement("button");
+      b.className = "lv" + (locked ? " locked" : "");
+      b.innerHTML = '<div class="no">HEIST ' + (i + 1) + (locked ? " · LOCKED" : "") + '</div>' +
+        '<div class="nm">' + lv.name + '</div><div class="ds">' + lv.desc + "</div>" +
+        '<div class="rk">' + (save.ranks[i] ? "Rank " + save.ranks[i] : (locked ? "Finish the wing before" : "Not yet stolen")) + "</div>";
+      if (!locked) b.onclick = () => { MoonpawAudio.ensure(); startLevel(i); };
+      grid.appendChild(b);
+    });
+  }
+
+  // ---------- geometry helpers ----------
+  function losBlocked(ax, az, bx, bz) {
+    for (const c of level.cover) {
+      const hw = c.w / 2 + 0.08, hd = c.d / 2 + 0.08;
+      // Segment vs AABB (slab test).
+      const dx = bx - ax, dz = bz - az;
+      let t0 = 0, t1 = 1, ok = true;
+      [[ax, dx, c.x - hw, c.x + hw], [az, dz, c.z - hd, c.z + hd]].forEach(([p, d, lo, hi]) => {
+        if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) ok = false; }
+        else {
+          let ta = (lo - p) / d, tb = (hi - p) / d;
+          if (ta > tb) [ta, tb] = [tb, ta];
+          t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+          if (t0 > t1) ok = false;
+        }
+      });
+      if (ok && t1 > 0.04 && t0 < 0.96) return true;
+    }
+    return false;
+  }
+  function collide(x, z, r) {
+    x = clamp(x, -10.35, 10.35); z = clamp(z, -6.85, 6.85);
+    for (const c of level.cover) {
+      const hw = c.w / 2 + r, hd = c.d / 2 + r;
+      if (Math.abs(x - c.x) < hw && Math.abs(z - c.z) < hd) {
+        const px = hw - Math.abs(x - c.x), pz = hd - Math.abs(z - c.z);
+        if (px < pz) x = c.x + (x > c.x ? hw : -hw); else z = c.z + (z > c.z ? hd : -hd);
+      }
+    }
+    return [x, z];
+  }
+  function segDist(px, pz, x1, z1, x2, z2) {
+    const dx = x2 - x1, dz = z2 - z1, L2 = dx * dx + dz * dz;
+    const t = L2 ? clamp(((px - x1) * dx + (pz - z1) * dz) / L2, 0, 1) : 0;
+    return dist2(px, pz, x1 + dx * t, z1 + dz * t);
+  }
+
+  // ---------- input ----------
+  addEventListener("keydown", e => {
+    keys[e.code] = true;
+    if (["Space", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
+    MoonpawAudio.ensure();
+    if (mode === "play") {
+      if (e.code === "Space") tossPebble();
+      if (e.code === "KeyE") interact();
+      if (e.code === "KeyR") startLevel(levelIdx);
+      if (e.code === "KeyP" || e.code === "Escape") { mode = "pause"; showScreen("pauseScreen"); }
+    } else if (mode === "pause" && (e.code === "KeyP" || e.code === "Escape")) {
+      mode = "play"; showScreen(null);
+    } else if (mode === "title" && (e.code === "Enter" || e.code === "Space")) startLevel(Math.min(save.unlocked, 11));
+  });
+  addEventListener("keyup", e => keys[e.code] = false);
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  addEventListener("pointermove", e => {
+    ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = new THREE.Vector3();
+    if (ray.ray.intersectPlane(floorPlane, hit)) aim = { x: clamp(hit.x, -10.4, 10.4), z: clamp(hit.z, -6.9, 6.9) };
+  });
+  renderer.domElement.addEventListener("pointerdown", () => {
+    MoonpawAudio.ensure();
+    if (mode === "play") tossPebble();
+  });
+  $("playBtn").onclick = () => { MoonpawAudio.ensure(); startLevel(Math.min(save.unlocked, 11)); };
+  $("mapBtn").onclick = () => { buildMap(); mode = "map"; showScreen("mapScreen"); };
+  $("mapBackBtn").onclick = () => { mode = "title"; showScreen("titleScreen"); };
+  $("winMapBtn").onclick = () => { buildMap(); mode = "map"; showScreen("mapScreen"); };
+  $("pauseMapBtn").onclick = () => { buildMap(); mode = "map"; showScreen("mapScreen"); };
+  $("resumeBtn").onclick = () => { mode = "play"; showScreen(null); };
+  $("nextBtn").onclick = () => startLevel(Math.min(levelIdx + 1, 11));
+
+  function tossPebble() {
+    if (pebble || mode !== "play") return;
+    const d = dist2(P.x, P.z, aim.x, aim.z), max = 7.5;
+    const tx = P.x + (aim.x - P.x) * Math.min(1, max / Math.max(d, 0.01));
+    const tz = P.z + (aim.z - P.z) * Math.min(1, max / Math.max(d, 0.01));
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 7),
+      new THREE.MeshStandardMaterial({ color: 0xcfd6e8, roughness: 0.5 }));
+    m.castShadow = true; scene.add(m);
+    pebble = { mesh: m, x0: P.x, z0: P.z, x1: tx, z1: tz, t: 0 };
+    MoonpawAudio.pebble();
+  }
+  function noiseRing(x, z, color) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 36),
+      new THREE.MeshBasicMaterial({ color: color || 0x2ee6c8, transparent: true, opacity: 0.85,
+        side: THREE.DoubleSide, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.08, z); m.renderOrder = 4;
+    scene.add(m); rings.push({ mesh: m, t: 0 });
+  }
+  function interact() {
+    if (!P.hasGem && dist2(P.x, P.z, level.gem.x, level.gem.z) < 1.9) {
+      P.hasGem = true; world.gem.visible = false; cat.userData.sack.visible = true;
+      MoonpawAudio.gem(); toast("Star Sapphire stolen — now vanish!");
+      setObjective("Sapphire in the sack. Reach the <b>teal arch</b> — <span class='warn'>unseen, ideally</span>.");
+      guards.forEach(g => { if (dist2(g.x, g.z, P.x, P.z) < 7) investigate(g, level.gem.x, level.gem.z); });
+    }
+  }
+  function investigate(a, x, z) {
+    if (a.state === "chase") return;
+    a.state = "investigate"; a.tx = x; a.tz = z; a.wait = 0;
+  }
+  function raiseAlarm(why) {
+    alarms++; seen++;
+    MoonpawAudio.alarm();
+    if (alarms >= 3) {
+      toast("Three alarms — the wing is sealed. Try again, ghost.");
+      setTimeout(() => { if (mode === "play") startLevel(levelIdx); }, 900);
+      alarms = 0;
+    } else toast(why + " Alarm " + alarms + " of 3.");
+  }
+  function caught(by) {
+    MoonpawAudio.spotted();
+    raiseAlarm(by === "dog" ? "The hound has your scent!" : "Caught by the scruff!");
+    P.x = level.start.x; P.z = level.start.z;
+    guards.concat(dogs).forEach(a => { a.state = "patrol"; a.detect = 0; });
+    cams.forEach(c => c.detect = 0);
+    noiseRing(P.x, P.z, 0xff6b57);
+  }
+  function win() {
+    mode = "win"; MoonpawAudio.win();
+    const rank = seen === 0 && alarms === 0 ? "S" : seen <= 1 && alarms === 0 ? "A" : alarms <= 1 ? "B" : "C";
+    const score = Math.max(400, 10000 - Math.round(elapsed) * 22 - seen * 900 - alarms * 1400 + lootGot * 650);
+    $("rankBig").textContent = rank;
+    $("rankBig").style.color = rank === "S" ? "#2ee6c8" : rank === "A" ? "#7fd8ff" : "#ffb340";
+    $("winTitle").innerHTML = rank === "S" ? "GHOST <span>GETAWAY</span>" : "CLEAN <span>GETAWAY</span>";
+    $("winLine").textContent = rank === "S" ? "Ghost. Not a whisker was seen."
+      : rank === "A" ? "Nearly a ghost — one shadow too many."
+      : "Out with the sapphire, if not with your dignity.";
+    $("stTime").textContent = Math.floor(elapsed / 60) + ":" + String(Math.floor(elapsed % 60)).padStart(2, "0");
+    $("stSeen").textContent = seen;
+    $("stLoot").textContent = lootGot + "/" + level.loot.length;
+    $("stScore").textContent = score.toLocaleString("en-US");
+    $("nextBtn").textContent = levelIdx >= 11 ? "Replay the crown" : "Next heist";
+    const order = { S: 4, A: 3, B: 2, C: 1 };
+    if (!save.ranks[levelIdx] || order[rank] > order[save.ranks[levelIdx]]) save.ranks[levelIdx] = rank;
+    save.unlocked = Math.max(save.unlocked, Math.min(levelIdx + 1, 11));
+    localStorage.setItem("moonpaw", JSON.stringify(save));
+    showScreen("winScreen");
+  }
+
+  // ---------- simulation ----------
+  function moveActor(a, tx, tz, speed, dt) {
+    const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
+    if (d < 0.18) return true;
+    const want = Math.atan2(dx, dz);
+    a.angle += clamp(angDiff(want, a.angle), -3.4 * dt, 3.4 * dt);
+    const step = Math.min(d, speed * dt);
+    [a.x, a.z] = collide(a.x + Math.sin(a.angle) * step, a.z + Math.cos(a.angle) * step, 0.42);
+    a.moving = true;
+    return d < 0.42;
+  }
+  function updatePatrol(a, dt, chaseSpeed) {
+    a.moving = false;
+    const st = a.model.userData.style;
+    if (a.state === "chase") {
+      moveActor(a, P.x, P.z, chaseSpeed, dt);
+      if (dist2(a.x, a.z, P.x, P.z) < 0.78) caught(a.kind);
+      if (a.detect <= 0) a.state = "patrol";
+    } else if (a.state === "investigate") {
+      if (moveActor(a, a.tx, a.tz, st.pace * 1.25 * a.speedMul, dt)) {
+        a.wait += dt; a.angle += Math.sin(elapsed * 1.7 + a.phase) * 1.5 * dt;
+        if (a.wait > 2.6) a.state = "patrol";
+      }
+    } else if (a.state === "suspicious") {
+      const want = Math.atan2(P.x - a.x, P.z - a.z);
+      a.angle += clamp(angDiff(want, a.angle), -2.6 * dt, 2.6 * dt);
+      if (a.detect < 0.12) a.state = "patrol";
+    } else if (a.path.length > 1) {
+      const [tx, tz] = a.path[a.wp];
+      if (moveActor(a, tx, tz, st.pace * a.speedMul, dt)) {
+        a.wait += dt;
+        if (a.wait > 0.7) { a.wait = 0; a.wp = (a.wp + 1) % a.path.length; }
+      }
+    } else { // watcher: slow sweeping gaze
+      a.angle = Math.sin(elapsed * 0.42 + a.phase) * 1.15 + 2.6;
+    }
+  }
+  function sense(a, range, half, rateMul, dt) {
+    const d = dist2(a.x, a.z, P.x, P.z);
+    let visible = false;
+    if (d < range) {
+      const toP = Math.atan2(P.x - a.x, P.z - a.z);
+      if (Math.abs(angDiff(toP, a.angle)) < half && !losBlocked(a.x, a.z, P.x, P.z)) visible = true;
+    }
+    if (visible) {
+      let rate = rateMul * (1.55 - d / range);
+      if (P.sneak) rate *= 0.52;
+      if (!P.moving) rate *= 0.62;
+      if (inBeam && !eclipseOn) rate *= 1.65;
+      if (eclipseOn) rate *= 0.34;
+      a.detect = clamp(a.detect + rate * dt, 0, 1);
+    } else a.detect = clamp(a.detect - dt * (a.state === "chase" ? 0.1 : 0.34), 0, 1);
+    return visible;
+  }
+  function paintCone(a) {
+    const u = a.model.userData.cone.userData;
+    const hot = a.detect;
+    u.flat.color.setHSL(0.11 - hot * 0.11, 0.95, 0.6);
+    u.flat.opacity = 0.42 + hot * 0.32;
+    u.shaft.opacity = 0.05 + hot * 0.08;
+    a.model.userData.q.visible = hot > 0.3 && hot < 1;
+    a.model.userData.bang.visible = hot >= 1 || a.state === "chase";
+  }
+  function update(dt) {
+    elapsed += dt;
+    // Eclipse cycle + sweeping moonbeam.
+    eclipseT -= dt;
+    if (eclipseT <= 0) {
+      eclipseOn = !eclipseOn;
+      eclipseT = eclipseOn ? 8 : level.eclipseEvery;
+      if (eclipseOn) { MoonpawAudio.eclipse(); toast("Eclipse — the hall goes dark. Move!"); }
+    }
+    beamX = Math.sin(elapsed * level.beamSpeed * Math.PI * 2 * 0.28) * 7.6;
+    world.beamGroup.position.x = beamX * Math.cos(0.42);
+    world.beamGroup.position.z = -beamX * Math.sin(0.42);
+    const u = P.x * Math.cos(0.42) - P.z * Math.sin(0.42);
+    inBeam = Math.abs(u - beamX) < 2.3;
+    const dim = eclipseOn ? 0.32 : 1;
+    hemi.intensity += (0.95 * dim - hemi.intensity) * dt * 2.2;
+    moonLight.intensity += (1.3 * (eclipseOn ? 0.22 : 1) - moonLight.intensity) * dt * 2.2;
+    world.bandMat.opacity += ((eclipseOn ? 0.015 : 0.13) - world.bandMat.opacity) * dt * 2.2;
+    world.shaftMat.opacity = world.bandMat.opacity * 0.27;
+
+    // Player movement.
+    let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    let mz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+    P.sneak = !!(keys.ShiftLeft || keys.ShiftRight);
+    P.moving = !!(mx || mz);
+    if (P.moving) {
+      const L = Math.hypot(mx, mz); mx /= L; mz /= L;
+      const speed = P.sneak ? 2.15 : 4.35;
+      [P.x, P.z] = collide(P.x + mx * speed * dt, P.z + mz * speed * dt, 0.4);
+      const want = Math.atan2(mx, mz);
+      P.angle += clamp(angDiff(want, P.angle), -11 * dt, 11 * dt);
+      stepT -= dt;
+      if (stepT <= 0) { MoonpawAudio.paw(P.sneak); stepT = P.sneak ? 0.42 : 0.27; }
+      if (!P.sneak) dogs.forEach(dg => {
+        if (dist2(dg.x, dg.z, P.x, P.z) < 4.6 && dg.state === "patrol") investigate(dg, P.x, P.z);
+      });
+    }
+    // Pebble flight + noise.
+    if (pebble) {
+      pebble.t += dt * 1.9;
+      const t = Math.min(pebble.t, 1);
+      pebble.mesh.position.set(
+        pebble.x0 + (pebble.x1 - pebble.x0) * t,
+        0.8 + Math.sin(t * Math.PI) * 1.5,
+        pebble.z0 + (pebble.z1 - pebble.z0) * t);
+      if (t >= 1) {
+        noiseRing(pebble.x1, pebble.z1);
+        guards.concat(dogs).forEach(a => {
+          if (dist2(a.x, a.z, pebble.x1, pebble.z1) < 6.4) investigate(a, pebble.x1, pebble.z1);
+        });
+        scene.remove(pebble.mesh); pebble = null;
+      }
+    }
+    rings = rings.filter(r => {
+      r.t += dt; const s = 1 + r.t * 7;
+      r.mesh.scale.set(s, s, 1); r.mesh.material.opacity = Math.max(0, 0.85 - r.t * 1.15);
+      if (r.t > 0.78) { scene.remove(r.mesh); return false; } return true;
+    });
+    // Guards, cameras, dogs.
+    detectMax = 0;
+    guards.forEach(g => {
+      const st = g.model.userData.style;
+      const was = g.detect;
+      sense(g, st.range, st.half, 0.62 * st.detect, dt);
+      if (g.detect > 0.3 && was <= 0.3 && g.state === "patrol") {
+        g.state = "suspicious";
+        if (!g.saidQ) { MoonpawAudio.suspicious(); g.saidQ = true; setTimeout(() => g.saidQ = false, 4000); }
+      }
+      if (g.detect >= 1 && g.state !== "chase") {
+        g.state = "chase"; seen++; MoonpawAudio.spotted();
+        toast("Spotted! Break the line of sight!");
+      }
+      updatePatrol(g, dt, 3.55 * g.speedMul);
+      detectMax = Math.max(detectMax, g.detect);
+      paintCone(g);
+    });
+    cams.forEach(c => {
+      c.angle = c.base + Math.sin(elapsed * 0.55 + c.phase) * c.sweep;
+      c.model.rotation.y = c.angle;
+      const was = c.detect;
+      sense(c, 6.4, 0.44, 0.5, dt);
+      if (c.detect > 0.3 && was <= 0.3 && !c.saidQ) {
+        MoonpawAudio.suspicious(); c.saidQ = true; setTimeout(() => c.saidQ = false, 4000);
+      }
+      if (c.detect >= 1) {
+        c.detect = 0.45; raiseAlarm("The owl cam screeches!");
+        guards.forEach(g => investigate(g, P.x, P.z));
+      }
+      detectMax = Math.max(detectMax, c.detect);
+      paintCone(c);
+    });
+    dogs.forEach(dg => {
+      const d = dist2(dg.x, dg.z, P.x, P.z);
+      const scentR = P.sneak ? 1.5 : 2.45;
+      if (d < scentR && !losBlocked(dg.x, dg.z, P.x, P.z)) {
+        dg.detect = clamp(dg.detect + dt * (eclipseOn ? 0.55 : 1.15), 0, 1);
+        if (!dg.barked) { MoonpawAudio.bark(d); dg.barked = true; setTimeout(() => dg.barked = false, 3500); }
+      } else dg.detect = clamp(dg.detect - dt * 0.3, 0, 1);
+      if (dg.detect >= 1 && dg.state !== "chase") { dg.state = "chase"; seen++; toast("The hound has your scent — run!"); }
+      updatePatrol(dg, dt, 3.8);
+      dg.model.userData.bang.visible = dg.state === "chase";
+      dg.model.userData.scent.material.opacity = 0.18 + dg.detect * 0.45;
+      detectMax = Math.max(detectMax, dg.detect);
+    });
+    // Guard footsteps tell you where they are.
+    guardStepT -= dt;
+    if (guardStepT <= 0) {
+      guardStepT = 0.46;
+      let nearest = 99;
+      guards.forEach(g => { if (g.moving) nearest = Math.min(nearest, dist2(g.x, g.z, P.x, P.z)); });
+      if (nearest < 11) MoonpawAudio.guardStep(nearest);
+    }
+    // Lasers.
+    laserCooldown = Math.max(0, laserCooldown - dt);
+    level.lasers.forEach((l, i) => {
+      const on = ((elapsed + l.phase) % 4) < 3.1;
+      world.laserMeshes[i].userData.beam.visible = on;
+      if (on && !P.sneak && laserCooldown <= 0 &&
+          segDist(P.x, P.z, l.x1, l.z1, l.x2, l.z2) < 0.34) {
+        laserCooldown = 2.2; MoonpawAudio.laser();
+        raiseAlarm("Laser tripped!");
+        guards.forEach(g => investigate(g, P.x, P.z));
+      }
+    });
+    // Loot + exit.
+    world.lootMeshes.forEach(lg => {
+      if (!lg.userData.taken && dist2(P.x, P.z, lg.userData.x, lg.userData.z) < 0.95) {
+        lg.userData.taken = true; lg.visible = false; lootGot++;
+        MoonpawAudio.loot(); toast("Relic pocketed (" + lootGot + "/" + level.loot.length + ")");
+      }
+    });
+    if (P.hasGem && dist2(P.x, P.z, level.exit.x, level.exit.z) < 1.35) win();
+    // HUD.
+    $("alarmFill").style.width = (detectMax * 100).toFixed(0) + "%";
+    $("alarmLab").textContent = detectMax >= 1 ? "SPOTTED" : detectMax > 0.3 ? "SUSPICIOUS ?" :
+      alarms ? "ALARMS " + alarms + "/3" : (inBeam && !eclipseOn ? "IN MOONLIGHT" : "UNSEEN");
+    $("eclipseLab").textContent = eclipseOn ? "ECLIPSE!" : "ECLIPSE IN";
+    $("eclipseTime").textContent = "0:" + String(Math.ceil(eclipseT)).padStart(2, "0");
+    $("eclipseFill").style.width = (eclipseOn ? eclipseT / 8 * 100 :
+      (1 - eclipseT / level.eclipseEvery) * 100).toFixed(0) + "%";
+  }
+
+  // ---------- animation / render ----------
+  function animateActor(model, x, z, angle, moving, t, crouch) {
+    model.position.set(x, moving && !reduced ? Math.abs(Math.sin(t * 9)) * 0.07 : 0, z);
+    model.rotation.y = angle;
+    const bs = model.userData.baseScale || 1; model.scale.set(bs, bs * (crouch ? 0.8 : 1), bs);
+    model.traverse(o => {
+      if (o.name === "leg1" || o.name === "leg-1") o.rotation.x = moving ? Math.sin(t * 9 + (o.name === "leg1" ? 0 : Math.PI)) * 0.62 : 0;
+      if (o.name === "arm1" || o.name === "arm-1") o.rotation.x = moving ? Math.sin(t * 9 + (o.name === "arm1" ? Math.PI : 0)) * 0.5 : 0;
+      if (o.name === "tail") o.rotation.y = Math.sin(t * 2.6) * 0.22;
+    });
+  }
+  let last = performance.now(), clock = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, 0.05); last = now; clock += dt;
+    if (mode === "play" && !shot) update(dt);
+    if (toastT > 0) { toastT -= dt; if (toastT <= 0) $("toast").classList.remove("show"); }
+    if (cat) {
+      animateActor(cat, P.x, P.z, P.angle, P.moving && mode === "play", clock, P.sneak);
+      cat.userData.ring.material.opacity = inBeam && !eclipseOn ? 0.25 : 0.75;
+      cat.userData.ring.material.color.set(inBeam && !eclipseOn ? 0xffb340 : 0x2ee6c8);
+    }
+    guards.forEach(g => animateActor(g.model, g.x, g.z, g.angle, g.moving, clock + g.phase, false));
+    dogs.forEach(dg => animateActor(dg.model, dg.x, dg.z, dg.angle, dg.moving, clock + dg.phase, false));
+    if (world) {
+      if (world.gem.visible) {
+        world.gem.rotation.y += dt * 1.6;
+        world.gem.position.y = 1.72 + Math.sin(clock * 2.2) * 0.09;
+      }
+      world.lootMeshes.forEach(lg => { lg.userData.relic.rotation.y += dt * 2.2; });
+      world.portal.material.opacity = 0.24 + Math.sin(clock * 3) * 0.09;
+      world.group.traverse(o => { if (o.name === "spin") o.rotation.y += dt * 0.9; });
+    }
+    const followX = mode === "play" ? P.x * 0.1 : Math.sin(clock * 0.07) * 1.6;
+    camera.position.set(camBase.x + followX, camBase.y, camBase.z);
+    camera.lookAt(followX * 0.7, 0.6, -1.1);
+    renderer.render(scene, camera);
+  }
+
+  // ---------- boot + screenshot staging ----------
+  startLevel(0); mode = "title"; showScreen("titleScreen");
+  if (shot) {
+    const n = parseInt(shot, 10);
+    if (n === 1) { // cover: vault wing, mid-prowl in the statue's shadow
+      startLevel(5);
+      P.x = -2.6; P.z = 2.4; P.angle = 2.2; P.sneak = true;
+      guards[0].x = 1.8; guards[0].z = -3.4; guards[0].angle = 2.6; guards[0].detect = 0.42;
+      guards[1].x = 5.2; guards[1].z = 3.2; guards[1].angle = -1.9;
+      if (guards[2]) { guards[2].x = 8.4; guards[2].z = -1.4; guards[2].angle = 3.4; }
+      elapsed = 8.4; eclipseT = 12; update(0.016); guards.forEach(paintCone);
+      toast("Cross in the statue's shadow…");
+    } else if (n === 2) { // hounds + lasers, alarm rising
+      startLevel(9);
+      P.x = 2.8; P.z = 4.4; P.angle = -0.7; P.hasGem = true;
+      world.gem.visible = false; cat.userData.sack.visible = true;
+      guards[0].x = 0.4; guards[0].z = 1.2; guards[0].angle = 0.9; guards[0].detect = 0.66;
+      if (dogs[0]) { dogs[0].x = 5.6; dogs[0].z = 5.2; dogs[0].angle = -2.2; dogs[0].detect = 0.8; }
+      alarms = 1; elapsed = 47; eclipseT = 5;
+      setObjective("Sapphire in the sack. Reach the <b>teal arch</b> — <span class='warn'>the hound is close</span>.");
+      update(0.016); guards.forEach(paintCone);
+    } else if (n === 3) {
+      startLevel(2); save.unlocked = Math.max(save.unlocked, 7);
+      save.ranks = { 0: "S", 1: "S", 2: "A", 3: "S", 4: "B", 5: "A", 6: "S" };
+      buildMap(); mode = "map"; showScreen("mapScreen");
+    } else if (n === 4) {
+      startLevel(5); elapsed = 42; seen = 0; alarms = 0; lootGot = level.loot.length;
+      P.hasGem = true; win();
+    }
+  }
+  requestAnimationFrame(frame);
+})();

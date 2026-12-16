@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOONPAW HEIST — a 3D stealth caper</title>
+<style>
+@font-face{font-family:Fredoka;src:url(fonts/fredoka-700.woff2) format("woff2");font-weight:700}
+@font-face{font-family:Fredoka;src:url(fonts/fredoka-500.woff2) format("woff2");font-weight:500}
+@font-face{font-family:Nunito;src:url(fonts/nunito-900.woff2) format("woff2");font-weight:900}
+@font-face{font-family:Nunito;src:url(fonts/nunito-700.woff2) format("woff2");font-weight:700}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#0d1434;font-family:Nunito,system-ui,sans-serif;color:#e8eeff}
+#stage{position:fixed;inset:0}
+canvas{display:block}
+.plaque{background:rgba(16,22,56,.94);border:2px solid #c9a24d;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+#hud{position:fixed;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:5}
+#brand{display:flex;gap:12px;align-items:center;padding:9px 16px 9px 10px}
+#brand .name{font-family:Fredoka;font-weight:700;font-size:27px;letter-spacing:1px;color:#fff;line-height:1}
+#brand .sub{font-size:12.5px;font-weight:700;color:#bcd2ff;margin-top:3px}
+#brand .sub b{color:#ffb340}
+#meters{display:flex;gap:10px}
+.meter{padding:9px 14px;min-width:196px}
+.meter .lab{font-size:11px;font-weight:900;letter-spacing:1.2px;color:#9fd8e8;display:flex;justify-content:space-between}
+.meter .lab span:last-child{color:#ffb340}
+.bar{height:12px;border-radius:7px;background:#2b3568;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:7px;transition:width .15s}
+#alarmFill{background:linear-gradient(90deg,#ffb340,#ff6b57);width:0%}
+#eclipseFill{background:linear-gradient(90deg,#2ee6c8,#7fd8ff);width:40%}
+#objective{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;padding:9px 20px;font-family:Fredoka;font-weight:500;font-size:16.5px;white-space:nowrap;z-index:5}
+#objective b{color:#2ee6c8}#objective .warn{color:#ffb340}
+#toast{position:fixed;left:50%;top:104px;transform:translateX(-50%) scale(.92);padding:10px 22px;font-family:Fredoka;font-weight:700;font-size:21px;color:#ffe9a8;opacity:0;transition:all .22s;z-index:6;pointer-events:none}
+#toast.show{opacity:1;transform:translateX(-50%) scale(1)}
+.screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:8;background:radial-gradient(ellipse at 50% 38%,rgba(20,28,72,.42),rgba(8,12,38,.78))}
+.screen.on{display:flex}
+.card{width:min(880px,94vw);max-height:94vh;overflow:auto;padding:30px 38px;text-align:center}
+.logoRow{display:flex;align-items:center;justify-content:center;gap:20px}
+.logoName{font-family:Fredoka;font-weight:700;font-size:64px;line-height:.95;color:#fff;letter-spacing:1px;text-align:left}
+.logoName .heist{color:#ffb340;letter-spacing:14px;font-size:40px}
+.tagline{font-size:17px;font-weight:700;color:#bcd2ff;margin:14px 0 4px}
+.tagline b{color:#2ee6c8}
+.claims{font-family:Fredoka;font-weight:500;font-size:16px;color:#ffe9a8;margin:10px 0 18px}
+.btn{pointer-events:auto;cursor:pointer;border:2px solid #c9a24d;background:linear-gradient(180deg,#8a2c4e,#6e2340);color:#fff;font-family:Fredoka;font-weight:700;font-size:20px;padding:13px 34px;border-radius:14px;margin:5px;transition:transform .12s,filter .12s}
+.btn:hover{transform:translateY(-2px);filter:brightness(1.14)}
+.btn.alt{background:linear-gradient(180deg,#14666b,#0d4a50)}
+.btn:focus-visible{outline:3px solid #2ee6c8;outline-offset:2px}
+.keys{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:16px;font-size:13.5px;font-weight:700;color:#bcd2ff}
+.keys b{display:inline-block;background:#2b3568;border:1px solid #5766b8;border-bottom-width:3px;border-radius:6px;padding:1px 8px;color:#fff;font-family:Fredoka;font-weight:500}
+#levelGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
+.lv{cursor:pointer;text-align:left;padding:13px 15px;border-radius:13px;border:2px solid #46539b;background:linear-gradient(160deg,#232c63,#171f4a);color:#e8eeff;font-family:Nunito;transition:transform .12s,border-color .12s}
+.lv:hover{transform:translateY(-2px);border-color:#c9a24d}
+.lv.locked{opacity:.42;cursor:default}
+.lv .no{font-size:11px;font-weight:900;letter-spacing:2px;color:#9fd8e8}
+.lv .nm{font-family:Fredoka;font-weight:700;font-size:18.5px;margin:2px 0}
+.lv .ds{font-size:12.5px;font-weight:700;color:#bcd2ff;line-height:1.35}
+.lv .rk{font-family:Fredoka;font-weight:700;color:#ffb340;font-size:15px;margin-top:5px}
+h2.screenTitle{font-family:Fredoka;font-weight:700;font-size:42px;color:#fff;letter-spacing:1px}
+h2.screenTitle span{color:#ffb340}
+#rankBig{font-family:Fredoka;font-weight:700;font-size:118px;line-height:1;color:#2ee6c8;text-shadow:0 0 44px rgba(46,230,200,.55)}
+.statRow{display:flex;gap:12px;justify-content:center;margin:16px 0;flex-wrap:wrap}
+.stat{padding:12px 20px;min-width:128px}
+.stat .v{font-family:Fredoka;font-weight:700;font-size:27px;color:#ffe9a8}
+.stat .k{font-size:11px;font-weight:900;letter-spacing:2px;color:#9fd8e8;margin-top:2px}
+#rotate{display:none;position:fixed;inset:0;z-index:20;background:#101736;align-items:center;justify-content:center;text-align:center;padding:30px;font-family:Fredoka;font-size:22px}
+@media (orientation:portrait) and (max-width:700px){#rotate{display:flex}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="hud">
+  <div id="brand" class="plaque">
+    <svg width="52" height="62" viewBox="0 0 60 72" aria-hidden="true"><path d="M8 68 V30 a22 22 0 0 1 44 0 V68Z" fill="#101736" stroke="#e8c877" stroke-width="3.4"/><polygon points="30,14 44,32 30,50 16,32" fill="#4fc3ff"/><path d="M16 32 h28 M30 14 v36" stroke="#dff8ff" stroke-width="1.8"/><g fill="#f7e8b0"><ellipse cx="30" cy="61" rx="7.4" ry="5.2"/><circle cx="20" cy="53" r="3.3"/><circle cx="30" cy="50" r="3.3"/><circle cx="40" cy="53" r="3.3"/></g></svg>
+    <div><div class="name">MOONPAW <span style="color:#ffb340">HEIST</span></div>
+    <div class="sub" id="levelSub">Heist 1 · The Velvet Wing · <b>GHOST</b></div></div>
+  </div>
+  <div id="meters">
+    <div class="meter plaque"><div class="lab"><span>ALARM</span><span id="alarmLab">UNSEEN</span></div><div class="bar"><i id="alarmFill"></i></div></div>
+    <div class="meter plaque"><div class="lab"><span id="eclipseLab">ECLIPSE IN</span><span id="eclipseTime">0:24</span></div><div class="bar"><i id="eclipseFill"></i></div></div>
+  </div>
+</div>
+<div id="toast" class="plaque"></div>
+<div id="objective" class="plaque">Steal the <b>Star Sapphire</b>, then slip out the <b>teal arch</b>.</div>
+
+<div class="screen on" id="titleScreen">
+  <div class="card plaque">
+    <div class="logoRow">
+      <svg width="104" height="124" viewBox="0 0 60 72" aria-hidden="true"><path d="M8 68 V30 a22 22 0 0 1 44 0 V68Z" fill="#0d3b4c" stroke="#e8c877" stroke-width="3.4"/><polygon points="30,14 44,32 30,50 16,32" fill="#4fc3ff"/><path d="M16 32 h28 M30 14 v36" stroke="#dff8ff" stroke-width="1.8"/><g fill="#f7e8b0"><ellipse cx="30" cy="61" rx="7.4" ry="5.2"/><circle cx="20" cy="53" r="3.3"/><circle cx="30" cy="50" r="3.3"/><circle cx="40" cy="53" r="3.3"/></g></svg>
+      <div class="logoName">MOONPAW<br><span class="heist">HEIST</span></div>
+    </div>
+    <p class="tagline">A true-3D stealth caper. Cross in the <b>statue's shadow</b> while the moonbeam sweeps —<br>when the <b>eclipse</b> falls, the whole hall is yours.</p>
+    <p class="claims">12 heists · sweeping moonbeam · 5 guard types · owl cams · scent dogs · lasers · 40 loot · ghost S-rank</p>
+    <button class="btn" id="playBtn">Start the heist</button>
+    <button class="btn alt" id="mapBtn">Heist map</button>
+    <div class="keys">
+      <span><b>W A S D</b> prowl</span><span><b>Shift</b> sneak (quiet, under lasers)</span>
+      <span><b>Mouse</b> aim</span><span><b>Space / Click</b> toss pebble</span>
+      <span><b>E</b> steal &amp; loot</span><span><b>R</b> restart</span><span><b>P</b> pause</span>
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="mapScreen">
+  <div class="card plaque">
+    <h2 class="screenTitle">THE <span>HEIST MAP</span></h2>
+    <p class="tagline">Four wings of the museum. Finish a heist unseen for the <b>ghost S-rank</b>.</p>
+    <div id="levelGrid"></div>
+    <button class="btn alt" id="mapBackBtn">Back</button>
+  </div>
+</div>
+
+<div class="screen" id="winScreen">
+  <div class="card plaque">
+    <h2 class="screenTitle" id="winTitle">CLEAN <span>GETAWAY</span></h2>
+    <div id="rankBig">S</div>
+    <p class="tagline" id="winLine">Ghost. Not a whisker was seen.</p>
+    <div class="statRow">
+      <div class="stat plaque"><div class="v" id="stTime">0:42</div><div class="k">TIME</div></div>
+      <div class="stat plaque"><div class="v" id="stSeen">0</div><div class="k">TIMES SEEN</div></div>
+      <div class="stat plaque"><div class="v" id="stLoot">3/4</div><div class="k">LOOT</div></div>
+      <div class="stat plaque"><div class="v" id="stScore">9,800</div><div class="k">SCORE</div></div>
+    </div>
+    <button class="btn" id="nextBtn">Next heist</button>
+    <button class="btn alt" id="winMapBtn">Heist map</button>
+  </div>
+</div>
+
+<div class="screen" id="pauseScreen">
+  <div class="card plaque" style="width:min(520px,94vw)">
+    <h2 class="screenTitle">PAUSED</h2>
+    <p class="tagline">The moon waits for no cat. Well — except now.</p>
+    <button class="btn" id="resumeBtn">Resume</button>
+    <button class="btn alt" id="pauseMapBtn">Heist map</button>
+    <div class="keys"><span><b>Shift</b> sneak</span><span><b>Space</b> pebble</span><span><b>E</b> steal</span><span><b>R</b> restart</span></div>
+  </div>
+</div>
+
+<div id="rotate">Turn your device sideways, little thief — the museum is wide.</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/levels.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/actors.js"></script>
+<script src="src/world.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
