@@ -387,7 +387,7 @@
       MoonpawAudio.gem();
       escapeT = Math.max(28, 46 - levelIdx); tickT = 0;
       setTimeout(() => { if (mode === "play" && P.hasGem) MoonpawAudio.startTheftAlarm(); }, 350);
-      toast("🔔 THEFT ALARM! The museum wakes — lockdown in " + Math.round(escapeT) + "s!");
+      toast("THEFT ALARM! The museum wakes — lockdown in " + Math.round(escapeT) + "s!");
       setObjective("Alarm bells ringing! Reach the <b>teal arch</b> before <span class='warn'>lockdown</span>.");
       noiseRing(level.gem.x, level.gem.z, 0xff6b57);
       guards.concat(dogs).forEach(g => investigate(g, level.gem.x, level.gem.z));
@@ -653,14 +653,14 @@
     // HUD.
     $("alarmFill").style.width = (detectMax * 100).toFixed(0) + "%";
     $("alarmLab").textContent = detectMax >= 1 ? "SPOTTED" : detectMax > 0.3 ? "SUSPICIOUS ?" :
-      P.hasGem ? "🔔 THEFT ALARM" :
+      P.hasGem ? "THEFT ALARM" :
       alarms ? "ALARMS " + alarms + "/3" : (inBeam && !eclipseOn ? "IN MOONLIGHT" : "UNSEEN");
     const tp = $("timerPlaque");
     if (mode === "play") {
       tp.style.display = "block";
       const fmt = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
       if (P.hasGem && escapeT > 0) {
-        $("timerLab").textContent = "🔔 LOCKDOWN IN";
+        $("timerLab").textContent = "LOCKDOWN IN";
         $("timerLab").style.color = "#ff8a7a";
         $("timerVal").textContent = fmt(Math.max(0, escapeT));
         $("timerVal").style.color = escapeT <= 10 ? "#ff6b57" : "#ffb340";
@@ -835,9 +835,9 @@
       escapeT = 31; elapsed = 58; alarms = 0;
       guards.forEach(g => investigate(g, level.gem.x, level.gem.z));
       $("timerPlaque").style.display = "block";
-      $("timerLab").textContent = "🔔 LOCKDOWN IN"; $("timerLab").style.color = "#ff8a7a";
+      $("timerLab").textContent = "LOCKDOWN IN"; $("timerLab").style.color = "#ff8a7a";
       $("timerVal").textContent = "0:31"; $("timerVal").style.color = "#ffb340";
-      $("alarmLab").textContent = "🔔 THEFT ALARM";
+      $("alarmLab").textContent = "THEFT ALARM";
       setObjective("Alarm bells ringing! Reach the <b>teal arch</b> before <span class='warn'>lockdown</span>.");
     } else if (n === 5) {
       startLevel(2); save.unlocked = 15;
