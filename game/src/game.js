@@ -156,7 +156,8 @@
       if (e.code === "KeyE") interact();
       if (e.code === "KeyR") startLevel(levelIdx);
       if (e.code === "KeyP" || e.code === "Escape") { mode = "pause"; showScreen("pauseScreen"); }
-    } else if (mode === "pause" && (e.code === "KeyP" || e.code === "Escape")) {
+    } else if (mode === "tutorial" && e.code === "Escape") endTutorial(true);
+    else if (mode === "pause" && (e.code === "KeyP" || e.code === "Escape")) {
       mode = "play"; showScreen(null);
     } else if (mode === "title" && (e.code === "Enter" || e.code === "Space")) startLevel(Math.min(save.unlocked, 11));
   });
@@ -174,6 +175,8 @@
     if (mode === "play") tossPebble();
   });
   $("playBtn").onclick = () => { MoonpawAudio.ensure(); startLevel(Math.min(save.unlocked, 11)); };
+  $("trainBtn").onclick = () => { MoonpawAudio.ensure(); startTutorial(); };
+  $("skipBtn").onclick = () => endTutorial(true);
   $("mapBtn").onclick = () => { buildMap(); mode = "map"; showScreen("mapScreen"); };
   $("mapBackBtn").onclick = () => { mode = "title"; showScreen("titleScreen"); };
   $("winMapBtn").onclick = () => { buildMap(); mode = "map"; showScreen("mapScreen"); };
@@ -182,7 +185,7 @@
   $("nextBtn").onclick = () => startLevel(Math.min(levelIdx + 1, 11));
 
   function tossPebble() {
-    if (pebble || mode !== "play") return;
+    if (pebble || (mode !== "play" && mode !== "tutorial")) return;
     const d = dist2(P.x, P.z, aim.x, aim.z), max = 7.5;
     const tx = P.x + (aim.x - P.x) * Math.min(1, max / Math.max(d, 0.01));
     const tz = P.z + (aim.z - P.z) * Math.min(1, max / Math.max(d, 0.01));
@@ -455,6 +458,83 @@
       (1 - eclipseT / level.eclipseEvery) * 100).toFixed(0) + "%";
   }
 
+
+  // ---------- training simulation: an animated ghost run to learn from ----------
+  let tut = null;
+  const tutSteps = [
+    { dur: 2.6, cap: "Training simulation — watch the ghost cat" },
+    { dur: 3.4, cap: "1 · WASD prowls. Yellow cones are guard vision — stay out", to: [0.2, 5.6], speed: 3.4 },
+    { dur: 2.8, cap: "2 · Mouse aims, Space tosses a pebble. Guards chase the sound", action: "pebble" },
+    { dur: 2.6, cap: "While they look away — run!", to: [8.6, 5.6], speed: 4.35 },
+    { dur: 3.2, cap: "3 · Shift sneaks: slow, quiet, under lasers", to: [8.6, 0.6], speed: 2.15, sneak: true },
+    { dur: 2.4, cap: "4 · The sweeping moonbeam makes you easier to spot", to: [8.6, -3.6], speed: 3.6 },
+    { dur: 2.2, cap: "5 · E steals the Star Sapphire", to: [7.3, -4.5], speed: 3.2, action: "steal" },
+    { dur: 3.4, cap: "6 · Escape through the teal arch, unseen = GHOST S-rank", to: [9.4, 4.7], speed: 4.35 },
+    { dur: 2.4, cap: "Your turn — same hall, for real. Good hunting!" },
+  ];
+  function startTutorial() {
+    startLevel(0);
+    mode = "tutorial";
+    tut = { step: -1, t: 0 };
+    $("caption").style.display = "block";
+    $("skipBtn").style.display = "block";
+    setObjective("Training simulation — <b>watch, then play</b>.");
+  }
+  function endTutorial(skipped) {
+    tut = null;
+    $("caption").style.display = "none";
+    $("skipBtn").style.display = "none";
+    startLevel(0);
+    if (!skipped) toast("Your turn, little thief!");
+  }
+  function updateTutorial(dt) {
+    elapsed += dt;
+    eclipseT = Math.max(1, eclipseT - dt);
+    beamX = Math.sin(elapsed * level.beamSpeed * Math.PI * 2 * 0.28) * 7.6;
+    world.beamGroup.position.x = beamX * Math.cos(0.42);
+    world.beamGroup.position.z = -beamX * Math.sin(0.42);
+    guards.concat(dogs).forEach(a => { a.detect = 0; updatePatrol(a, dt, 0); if (a.model.userData.cone) paintCone(a); });
+    if (pebble) {
+      pebble.t += dt * 1.9;
+      const t = Math.min(pebble.t, 1);
+      pebble.mesh.position.set(pebble.x0 + (pebble.x1 - pebble.x0) * t,
+        0.8 + Math.sin(t * Math.PI) * 1.5, pebble.z0 + (pebble.z1 - pebble.z0) * t);
+      if (t >= 1) {
+        noiseRing(pebble.x1, pebble.z1);
+        guards.forEach(g => { if (dist2(g.x, g.z, pebble.x1, pebble.z1) < 7) investigate(g, pebble.x1, pebble.z1); });
+        scene.remove(pebble.mesh); pebble = null;
+      }
+    }
+    rings = rings.filter(r => {
+      r.t += dt; const sc = 1 + r.t * 7;
+      r.mesh.scale.set(sc, sc, 1); r.mesh.material.opacity = Math.max(0, 0.85 - r.t * 1.15);
+      if (r.t > 0.78) { scene.remove(r.mesh); return false; } return true;
+    });
+    tut.t += dt;
+    const step = tutSteps[tut.step];
+    if (!step || tut.t >= step.dur) {
+      tut.step++; tut.t = 0;
+      const next = tutSteps[tut.step];
+      if (!next) { endTutorial(false); return; }
+      $("caption").textContent = next.cap;
+      P.sneak = !!next.sneak;
+      if (next.action === "pebble") { aim = { x: -2.2, z: 1.6 }; tossPebble(); }
+      if (next.action === "steal") setTimeout(() => { if (mode === "tutorial") interact(); }, 900);
+    }
+    const cur = tutSteps[tut.step];
+    P.moving = false;
+    if (cur && cur.to) {
+      const dx = cur.to[0] - P.x, dz = cur.to[1] - P.z, d = Math.hypot(dx, dz);
+      if (d > 0.15) {
+        P.moving = true;
+        const want = Math.atan2(dx, dz);
+        P.angle += clamp(angDiff(want, P.angle), -8 * dt, 8 * dt);
+        [P.x, P.z] = collide(P.x + Math.sin(P.angle) * cur.speed * dt,
+                              P.z + Math.cos(P.angle) * cur.speed * dt, 0.4);
+      }
+    }
+  }
+
   // ---------- animation / render ----------
   function animateActor(model, x, z, angle, moving, t, crouch) {
     model.position.set(x, moving && !reduced ? Math.abs(Math.sin(t * 9)) * 0.07 : 0, z);
@@ -471,9 +551,10 @@
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.05); last = now; clock += dt;
     if (mode === "play" && !shot) update(dt);
+    if (mode === "tutorial") updateTutorial(dt);
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) $("toast").classList.remove("show"); }
     if (cat) {
-      animateActor(cat, P.x, P.z, P.angle, P.moving && mode === "play", clock, P.sneak);
+      animateActor(cat, P.x, P.z, P.angle, P.moving && mode !== "title", clock, P.sneak);
       cat.userData.ring.material.opacity = inBeam && !eclipseOn ? 0.25 : 0.75;
       cat.userData.ring.material.color.set(inBeam && !eclipseOn ? 0xffb340 : 0x2ee6c8);
     }
