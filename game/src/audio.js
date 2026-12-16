@@ -32,7 +32,7 @@ const MoonpawAudio = (() => {
     src.connect(f); f.connect(g); g.connect(master); src.start(t0);
   }
 
-  // Continuous museum theft alarm: bronze bell strikes with inharmonic
+  // Continuous museum theft alarm: fire-alarm horn (temporal-three) over
   // partials + echo and a low warning pulse, looping
   // until stopTheftAlarm() — it runs for the whole lockdown countdown.
   let alarmNodes = null;
@@ -65,16 +65,31 @@ const MoonpawAudio = (() => {
     pLfo.type = "sine"; pLfo.frequency.value = 0.85; pLfoG.gain.value = 0.035;
     pLfo.connect(pLfoG); pLfoG.connect(pGain.gain);
     pulse.connect(pGain); pGain.connect(bus); pulse.start(); pLfo.start();
-    // Bell strikes every 1.18s, alternating pitch like a swinging bell.
-    let strike = 0;
-    bellStrike(ctx.currentTime + 0.02, bus);
-    const timer = setInterval(() => {
-      if (!ctx) return;
-      strike++;
-      bellStrike(ctx.currentTime + 0.02, bus);
-      if (strike % 2 === 0) bellStrike(ctx.currentTime + 0.52, bus);
-    }, 1040);
-    alarmNodes = { bus, pulse, pLfo, timer };
+    // Fire-alarm horn, temporal-three pattern: three blasts, a pause, repeat.
+    const horn = ctx.createOscillator(), horn2 = ctx.createOscillator();
+    const hornGain = ctx.createGain(), hornFilter = ctx.createBiquadFilter();
+    horn.type = "square"; horn.frequency.value = 520;
+    horn2.type = "square"; horn2.frequency.value = 1040;
+    hornFilter.type = "bandpass"; hornFilter.frequency.value = 780; hornFilter.Q.value = 0.9;
+    hornGain.gain.value = 0;
+    const horn2Gain = ctx.createGain(); horn2Gain.gain.value = 0.35;
+    horn.connect(hornFilter); horn2.connect(horn2Gain); horn2Gain.connect(hornFilter);
+    hornFilter.connect(hornGain); hornGain.connect(bus);
+    horn.start(); horn2.start();
+    const pattern = [1, 0, 1, 0, 1, 0, 0, 0]; // 0.5s steps: blast, gap x3, long pause
+    let step = 0;
+    const blast = () => {
+      const on = pattern[step % pattern.length];
+      const t0 = ctx.currentTime + 0.02;
+      hornGain.gain.cancelScheduledValues(t0);
+      hornGain.gain.setValueAtTime(hornGain.gain.value, t0);
+      hornGain.gain.linearRampToValueAtTime(on ? 0.055 : 0, t0 + 0.03);
+      if (on) bellStrike(t0, bus); // faint museum bell under each blast
+      step++;
+    };
+    blast();
+    const timer = setInterval(blast, 500);
+    alarmNodes = { bus, pulse, pLfo, timer, horn, horn2 };
   }
   function stopTheftAlarm() {
     if (!alarmNodes) return;
@@ -84,7 +99,7 @@ const MoonpawAudio = (() => {
       a.bus.gain.cancelScheduledValues(ctx.currentTime);
       a.bus.gain.setValueAtTime(a.bus.gain.value, ctx.currentTime);
       a.bus.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.45);
-      setTimeout(() => { try { a.pulse.stop(); a.pLfo.stop(); a.bus.disconnect(); } catch (e) {} }, 550);
+      setTimeout(() => { try { a.pulse.stop(); a.pLfo.stop(); a.horn.stop(); a.horn2.stop(); a.bus.disconnect(); } catch (e) {} }, 550);
     }
   }
   return {
