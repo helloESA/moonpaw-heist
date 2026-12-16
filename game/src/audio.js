@@ -33,7 +33,7 @@ const MoonpawAudio = (() => {
   }
 
   // Continuous museum theft alarm: bronze bell strikes with inharmonic
-  // partials + echo, a two-tone klaxon, and a low warning pulse, looping
+  // partials + echo and a low warning pulse, looping
   // until stopTheftAlarm() — it runs for the whole lockdown countdown.
   let alarmNodes = null;
   function bellStrike(t0, gainNode) {
@@ -59,18 +59,6 @@ const MoonpawAudio = (() => {
     const wet = ctx.createGain(); wet.gain.value = 0.4;
     bus.connect(master); bus.connect(echo); echo.connect(fb); fb.connect(echo);
     echo.connect(wet); wet.connect(master);
-    // Two-tone klaxon under the bells.
-    const klaxon = ctx.createOscillator(), kGain = ctx.createGain();
-    const kFilter = ctx.createBiquadFilter();
-    klaxon.type = "square"; kFilter.type = "bandpass";
-    kFilter.frequency.value = 900; kFilter.Q.value = 2.2;
-    kGain.gain.value = 0.016;
-    klaxon.connect(kFilter); kFilter.connect(kGain); kGain.connect(bus);
-    const lfo = ctx.createOscillator(), lfoGain = ctx.createGain();
-    lfo.type = "square"; lfo.frequency.value = 0.85; lfoGain.gain.value = 130;
-    klaxon.frequency.value = 830;
-    lfo.connect(lfoGain); lfoGain.connect(klaxon.frequency);
-    klaxon.start(); lfo.start();
     // Low warning pulse.
     const pulse = ctx.createOscillator(), pGain = ctx.createGain(), pLfo = ctx.createOscillator(), pLfoG = ctx.createGain();
     pulse.type = "sine"; pulse.frequency.value = 98; pGain.gain.value = 0.0;
@@ -84,9 +72,9 @@ const MoonpawAudio = (() => {
       if (!ctx) return;
       strike++;
       bellStrike(ctx.currentTime + 0.02, bus);
-      if (strike % 2 === 0) bellStrike(ctx.currentTime + 0.59, bus);
-    }, 1180);
-    alarmNodes = { bus, klaxon, lfo, pulse, pLfo, timer };
+      if (strike % 2 === 0) bellStrike(ctx.currentTime + 0.52, bus);
+    }, 1040);
+    alarmNodes = { bus, pulse, pLfo, timer };
   }
   function stopTheftAlarm() {
     if (!alarmNodes) return;
@@ -96,7 +84,7 @@ const MoonpawAudio = (() => {
       a.bus.gain.cancelScheduledValues(ctx.currentTime);
       a.bus.gain.setValueAtTime(a.bus.gain.value, ctx.currentTime);
       a.bus.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.45);
-      setTimeout(() => { try { a.klaxon.stop(); a.lfo.stop(); a.pulse.stop(); a.pLfo.stop(); a.bus.disconnect(); } catch (e) {} }, 550);
+      setTimeout(() => { try { a.pulse.stop(); a.pLfo.stop(); a.bus.disconnect(); } catch (e) {} }, 550);
     }
   }
   return {
