@@ -22,6 +22,8 @@
   const camera = new THREE.PerspectiveCamera(41, innerWidth / innerHeight, 0.1, 220);
   const camBase = new THREE.Vector3(0, 18.5, 23.5);
   camera.position.copy(camBase); camera.lookAt(0, 0.6, -1.1);
+  const alertLight = new THREE.PointLight(0xff3b30, 0, 34);
+  alertLight.position.set(0, 6.5, 0); scene.add(alertLight);
   const hemi = new THREE.HemisphereLight(0xaebfff, 0x241a52, 0.95); scene.add(hemi);
   const moonLight = new THREE.DirectionalLight(0xdfe9ff, 1.3);
   moonLight.position.set(11, 20, 7); moonLight.castShadow = true;
@@ -43,6 +45,7 @@
   let cat = null, guards = [], cams = [], dogs = [];
   const P = { x: 0, z: 0, angle: 0, speed: 0, sneak: false, hasGem: false, moving: false };
   let alarms = 0, seen = 0, lootGot = 0, elapsed = 0, detectMax = 0;
+  let escapeT = -1, tickT = 0; // lockdown countdown after the sapphire is stolen
   let eclipseT = 24, eclipseOn = false, beamX = 0, inBeam = false;
   let pebble = null, rings = [], laserCooldown = 0, stepT = 0, guardStepT = 0, toastT = 0;
   const keys = {};
@@ -89,7 +92,7 @@
         x: dd.path[0][0], z: dd.path[0][1], angle: 0, detect: 0, state: "patrol",
         wait: 0, tx: 0, tz: 0, phase: Math.random() * 9, speedMul: dd.speed, barked: false };
     });
-    alarms = 0; seen = 0; lootGot = 0; elapsed = 0; detectMax = 0;
+    alarms = 0; seen = 0; lootGot = 0; elapsed = 0; detectMax = 0; escapeT = -1;
     eclipseOn = false; eclipseT = Math.min(24, level.eclipseEvery);
     $("levelSub").innerHTML = "Heist " + (idx + 1) + " · " + level.name + " · <b>GHOST</b>";
     setObjective("Steal the <b>Star Sapphire</b>, then slip out the <b>teal arch</b>.");
@@ -376,9 +379,14 @@
   function interact() {
     if (!P.hasGem && dist2(P.x, P.z, level.gem.x, level.gem.z) < 1.9) {
       P.hasGem = true; world.gem.visible = false; cat.userData.sack.visible = true;
-      MoonpawAudio.gem(); toast("Star Sapphire stolen — now vanish!");
-      setObjective("Sapphire in the sack. Reach the <b>teal arch</b> — <span class='warn'>unseen, ideally</span>.");
-      guards.forEach(g => { if (dist2(g.x, g.z, P.x, P.z) < 7) investigate(g, level.gem.x, level.gem.z); });
+      MoonpawAudio.gem();
+      escapeT = Math.max(28, 46 - levelIdx); tickT = 0;
+      setTimeout(() => { if (mode === "play" && P.hasGem) MoonpawAudio.theftAlarm(); }, 350);
+      toast("🔔 THEFT ALARM! The museum wakes — lockdown in " + Math.round(escapeT) + "s!");
+      setObjective("Alarm bells ringing! Reach the <b>teal arch</b> before <span class='warn'>lockdown</span>.");
+      noiseRing(level.gem.x, level.gem.z, 0xff6b57);
+      guards.concat(dogs).forEach(g => investigate(g, level.gem.x, level.gem.z));
+      dogs.forEach(d => MoonpawAudio.bark(dist2(d.x, d.z, P.x, P.z)));
     }
   }
   function investigate(a, x, z) {
@@ -491,6 +499,20 @@
   }
   function update(dt) {
     elapsed += dt;
+    // Lockdown countdown once the sapphire is in the sack.
+    if (escapeT > 0 && mode === "play" && !tut) {
+      escapeT -= dt;
+      if (escapeT <= 10 && escapeT > 0) {
+        tickT -= dt;
+        if (tickT <= 0) { tickT = 1; MoonpawAudio.tick(); }
+      }
+      if (escapeT <= 0) {
+        escapeT = 22;
+        raiseAlarm("Lockdown! The wing seals shut.");
+        guards.concat(dogs).forEach(g => investigate(g, P.x, P.z));
+        toast("Lockdown sealed the wing — " + Math.round(escapeT) + "s before the next sweep!");
+      }
+    }
     // Eclipse cycle + sweeping moonbeam.
     eclipseT -= dt;
     if (eclipseT <= 0) {
@@ -561,7 +583,7 @@
         g.state = "chase"; seen++; MoonpawAudio.spotted();
         toast("Spotted! Break the line of sight!");
       }
-      updatePatrol(g, dt, 3.55 * g.speedMul);
+      updatePatrol(g, dt, 3.55 * g.speedMul * (P.hasGem ? 1.22 : 1));
       detectMax = Math.max(detectMax, g.detect);
       paintCone(g);
     });
@@ -624,7 +646,24 @@
     // HUD.
     $("alarmFill").style.width = (detectMax * 100).toFixed(0) + "%";
     $("alarmLab").textContent = detectMax >= 1 ? "SPOTTED" : detectMax > 0.3 ? "SUSPICIOUS ?" :
+      P.hasGem ? "🔔 THEFT ALARM" :
       alarms ? "ALARMS " + alarms + "/3" : (inBeam && !eclipseOn ? "IN MOONLIGHT" : "UNSEEN");
+    const tp = $("timerPlaque");
+    if (mode === "play") {
+      tp.style.display = "block";
+      const fmt = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+      if (P.hasGem && escapeT > 0) {
+        $("timerLab").textContent = "🔔 LOCKDOWN IN";
+        $("timerLab").style.color = "#ff8a7a";
+        $("timerVal").textContent = fmt(Math.max(0, escapeT));
+        $("timerVal").style.color = escapeT <= 10 ? "#ff6b57" : "#ffb340";
+      } else {
+        $("timerLab").textContent = "HEIST TIME";
+        $("timerLab").style.color = "#9fd8e8";
+        $("timerVal").textContent = fmt(elapsed);
+        $("timerVal").style.color = "#fff";
+      }
+    } else tp.style.display = "none";
     $("eclipseLab").textContent = eclipseOn ? "ECLIPSE!" : "ECLIPSE IN";
     $("eclipseTime").textContent = "0:" + String(Math.ceil(eclipseT)).padStart(2, "0");
     $("eclipseFill").style.width = (eclipseOn ? eclipseT / 8 * 100 :
@@ -742,6 +781,8 @@
       world.portal.material.opacity = 0.24 + Math.sin(clock * 3) * 0.09;
       world.group.traverse(o => { if (o.name === "spin") o.rotation.y += dt * 0.9; });
     }
+    alertLight.intensity = (mode === "play" && P.hasGem)
+      ? 26 + Math.sin(clock * 9) * 22 : Math.max(0, alertLight.intensity - dt * 60);
     if (mode === "map" || mode === "gallery") {
       const a = Math.sin(clock * 0.11) * 0.34;
       camera.position.set(Math.sin(a) * 25, 16.5 + Math.sin(clock * 0.07) * 1.2, Math.cos(a) * 25);
@@ -780,6 +821,17 @@
       startLevel(2); save.unlocked = Math.max(save.unlocked, 15);
       save.ranks = { 0: "S", 1: "S", 2: "A", 3: "S", 4: "B", 5: "A", 6: "S", 7: "A", 8: "S", 9: "B", 10: "A", 11: "S", 12: "A", 13: "S" };
       buildMap();
+    } else if (n === 6) { // theft alarm + lockdown countdown
+      startLevel(4); mode = "play"; showScreen(null);
+      P.x = 3.4; P.z = -2.2; P.angle = 2.6; P.hasGem = true;
+      world.gem.visible = false; cat.userData.sack.visible = true;
+      escapeT = 31; elapsed = 58; alarms = 0;
+      guards.forEach(g => investigate(g, level.gem.x, level.gem.z));
+      $("timerPlaque").style.display = "block";
+      $("timerLab").textContent = "🔔 LOCKDOWN IN"; $("timerLab").style.color = "#ff8a7a";
+      $("timerVal").textContent = "0:31"; $("timerVal").style.color = "#ffb340";
+      $("alarmLab").textContent = "🔔 THEFT ALARM";
+      setObjective("Alarm bells ringing! Reach the <b>teal arch</b> before <span class='warn'>lockdown</span>.");
     } else if (n === 5) {
       startLevel(2); save.unlocked = 15;
       save.ranks = { 0: "S", 1: "S", 2: "A", 3: "S", 4: "B", 5: "A", 6: "S", 7: "A", 8: "S", 9: "B", 10: "A", 11: "S", 12: "A", 13: "S" };

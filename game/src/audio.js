@@ -39,6 +39,19 @@ const MoonpawAudio = (() => {
     suspicious: () => tone(620, 0.16, "square", 0.045, 880),
     spotted: () => { tone(880, 0.22, "sawtooth", 0.09, 1320); tone(1320, 0.3, "sawtooth", 0.07, 880, 0.14); },
     alarm: () => { for (let i = 0; i < 3; i++) tone(740, 0.24, "square", 0.06, 988, i * 0.27); },
+    // Museum theft alarm: bronze bell strikes under a rising siren wail.
+    theftAlarm: () => {
+      for (let i = 0; i < 6; i++) {
+        tone(587, 0.7, "triangle", 0.16, null, i * 0.55);
+        tone(880, 0.5, "sine", 0.07, null, i * 0.55);
+        tone(1175, 0.32, "sine", 0.04, null, i * 0.55);
+      }
+      for (let i = 0; i < 3; i++) {
+        tone(660, 0.5, "sawtooth", 0.035, 990, i * 1.1);
+        tone(990, 0.5, "sawtooth", 0.035, 660, i * 1.1 + 0.55);
+      }
+    },
+    tick: () => tone(1568, 0.06, "square", 0.05),
     laser: () => tone(1560, 0.18, "sawtooth", 0.06, 420),
     loot: () => { tone(1318, 0.14, "sine", 0.1); tone(1760, 0.2, "sine", 0.09, null, 0.08); },
     gem: () => [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.34, "sine", 0.1, null, i * 0.09)),
