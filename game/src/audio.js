@@ -66,16 +66,19 @@ const MoonpawAudio = (() => {
     pLfo.connect(pLfoG); pLfoG.connect(pGain.gain);
     pulse.connect(pGain); pGain.connect(bus); pulse.start(); pLfo.start();
     // Fire-alarm horn, temporal-three pattern: three blasts, a pause, repeat.
-    const horn = ctx.createOscillator(), horn2 = ctx.createOscillator();
+    const horn = ctx.createOscillator(), horn2 = ctx.createOscillator(), horn3 = ctx.createOscillator();
     const hornGain = ctx.createGain(), hornFilter = ctx.createBiquadFilter();
     horn.type = "square"; horn.frequency.value = 520;
     horn2.type = "square"; horn2.frequency.value = 1040;
-    hornFilter.type = "bandpass"; hornFilter.frequency.value = 780; hornFilter.Q.value = 0.9;
+    horn3.type = "sawtooth"; horn3.frequency.value = 1560;
+    hornFilter.type = "bandpass"; hornFilter.frequency.value = 860; hornFilter.Q.value = 0.65;
     hornGain.gain.value = 0;
-    const horn2Gain = ctx.createGain(); horn2Gain.gain.value = 0.35;
+    const horn2Gain = ctx.createGain(); horn2Gain.gain.value = 0.4;
+    const horn3Gain = ctx.createGain(); horn3Gain.gain.value = 0.14;
     horn.connect(hornFilter); horn2.connect(horn2Gain); horn2Gain.connect(hornFilter);
+    horn3.connect(horn3Gain); horn3Gain.connect(hornFilter);
     hornFilter.connect(hornGain); hornGain.connect(bus);
-    horn.start(); horn2.start();
+    horn.start(); horn2.start(); horn3.start();
     const pattern = [1, 0, 1, 0, 1, 0, 0, 0]; // 0.5s steps: blast, gap x3, long pause
     let step = 0;
     const blast = () => {
@@ -83,13 +86,17 @@ const MoonpawAudio = (() => {
       const t0 = ctx.currentTime + 0.02;
       hornGain.gain.cancelScheduledValues(t0);
       hornGain.gain.setValueAtTime(hornGain.gain.value, t0);
-      hornGain.gain.linearRampToValueAtTime(on ? 0.055 : 0, t0 + 0.03);
-      if (on) bellStrike(t0, bus); // faint museum bell under each blast
+      hornGain.gain.linearRampToValueAtTime(on ? 0.075 : 0, t0 + 0.018);
+      if (on) {
+        bellStrike(t0, bus); // faint museum bell under each blast
+        tone(2093, 0.09, "square", 0.028, 1568); // strobe chirp at blast start
+        tone(130, 0.22, "sine", 0.09, 65);      // low thump through the floor
+      }
       step++;
     };
     blast();
     const timer = setInterval(blast, 500);
-    alarmNodes = { bus, pulse, pLfo, timer, horn, horn2 };
+    alarmNodes = { bus, pulse, pLfo, timer, horn, horn2, horn3 };
   }
   function stopTheftAlarm() {
     if (!alarmNodes) return;
@@ -99,7 +106,7 @@ const MoonpawAudio = (() => {
       a.bus.gain.cancelScheduledValues(ctx.currentTime);
       a.bus.gain.setValueAtTime(a.bus.gain.value, ctx.currentTime);
       a.bus.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.45);
-      setTimeout(() => { try { a.pulse.stop(); a.pLfo.stop(); a.horn.stop(); a.horn2.stop(); a.bus.disconnect(); } catch (e) {} }, 550);
+      setTimeout(() => { try { a.pulse.stop(); a.pLfo.stop(); a.horn.stop(); a.horn2.stop(); a.horn3.stop(); a.bus.disconnect(); } catch (e) {} }, 550);
     }
   }
   return {
