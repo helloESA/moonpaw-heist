@@ -51,7 +51,12 @@
   function toast(msg) {
     const el = $("toast"); el.textContent = msg; el.classList.add("show"); toastT = 2.4;
   }
+  let mapGroup = null, mapDoors = [], mapHover = -1;
   function clearLevel() {
+    if (mapGroup) { scene.remove(mapGroup); mapGroup = null; mapDoors = []; }
+    $("mapTitle").style.display = "none";
+    $("mapBack2Btn").style.display = "none";
+    $("mapTip").style.display = "none";
     if (world) scene.remove(world.group);
     guards.concat(cams, dogs).forEach(a => scene.remove(a.model));
     if (cat) scene.remove(cat);
@@ -95,18 +100,88 @@
     ["titleScreen", "mapScreen", "winScreen", "pauseScreen"].forEach(s =>
       $(s).classList.toggle("on", s === id));
   }
-  function buildMap() {
-    const grid = $("levelGrid"); grid.innerHTML = "";
-    MoonpawLevels.levels.forEach((lv, i) => {
-      const locked = i > save.unlocked;
-      const b = document.createElement("button");
-      b.className = "lv" + (locked ? " locked" : "");
-      b.innerHTML = '<div class="no">HEIST ' + (i + 1) + (locked ? " · LOCKED" : "") + '</div>' +
-        '<div class="nm">' + lv.name + '</div><div class="ds">' + lv.desc + "</div>" +
-        '<div class="rk">' + (save.ranks[i] ? "Rank " + save.ranks[i] : (locked ? "Finish the wing before" : "Not yet stolen")) + "</div>";
-      if (!locked) b.onclick = () => { MoonpawAudio.ensure(); startLevel(i); };
-      grid.appendChild(b);
+  function textSprite(lines, colors, w) {
+    const c = document.createElement("canvas"); c.width = 512; c.height = 160;
+    const g = c.getContext("2d");
+    g.textAlign = "center";
+    lines.forEach((line, i) => {
+      g.font = (i === 0 ? "900 44px" : "700 34px") + " Nunito, sans-serif";
+      g.lineWidth = 9; g.strokeStyle = "#101736";
+      const y = 52 + i * 52;
+      g.strokeText(line, 256, y); g.fillStyle = colors[i]; g.fillText(line, 256, y);
     });
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+    sp.scale.set(w, w * 0.3125, 1);
+    return sp;
+  }
+  // Immersive stage map: the museum wings as glowing 3D doors you click.
+  function buildMap() {
+    clearLevel();
+    mode = "map"; showScreen(null);
+    $("mapTitle").style.display = "block";
+    $("mapBack2Btn").style.display = "block";
+    setObjective("Four wings, twelve doors. <b>Click a door</b> to begin that heist.");
+    mapGroup = new THREE.Group();
+    const wingColors = [0x93355a, 0x14666b, 0x3a4a8f, 0xa97e2f];
+    const wingNames = ["VELVET WING", "PORTRAIT WING", "ARMOR WING", "CROWN WING"];
+    const rankColors = { S: 0x2ee6c8, A: 0x7fd8ff, B: 0xffb340, C: 0xff6b57 };
+    const M = MoonpawActors.material, mesh = MoonpawActors.mesh;
+    // Cat statue watching over the map.
+    const catStatue = MoonpawActors.buildCat();
+    catStatue.scale.setScalar(1.5); catStatue.position.set(0, 0, 6.1);
+    catStatue.rotation.y = Math.PI;
+    mapGroup.add(catStatue);
+    const plinth = mesh(new THREE.CylinderGeometry(1.05, 1.3, 0.5, 8), M(0x39468c), 0, 0.25, 6.1);
+    mapGroup.add(plinth);
+    catStatue.position.y = 0.5;
+    MoonpawLevels.levels.forEach((lv, i) => {
+      const row = i < 6 ? 0 : 1, col = i % 6;
+      const x = -8.75 + col * 3.5, z = row === 0 ? -3.9 : 1.9;
+      const locked = i > save.unlocked;
+      const wing = Math.floor(i / 3);
+      const door = new THREE.Group(); door.position.set(x, 0, z);
+      const frameMat = M(locked ? 0x2b3050 : wingColors[wing],
+        locked ? {} : { emissive: wingColors[wing], emissiveIntensity: 0.34 });
+      [-0.72, 0.72].forEach(dx =>
+        door.add(mesh(new THREE.BoxGeometry(0.3, 2.7, 0.36), frameMat, dx, 1.35, 0)));
+      const arch = mesh(new THREE.TorusGeometry(0.72, 0.17, 8, 20, Math.PI), frameMat, 0, 2.7, 0);
+      door.add(arch);
+      const portal = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.85),
+        new THREE.MeshBasicMaterial({ color: locked ? 0x1a2040 : wingColors[wing],
+          transparent: true, opacity: locked ? 0.55 : 0.4, side: THREE.DoubleSide,
+          depthWrite: false, blending: THREE.AdditiveBlending }));
+      portal.position.y = 1.42; portal.renderOrder = 3;
+      portal.userData.levelIdx = i;
+      door.add(portal);
+      door.add(mesh(new THREE.BoxGeometry(1.9, 0.24, 0.9), M(0xc9a24d, { metalness: 0.5 }), 0, 0.12, 0.1));
+      const rank = save.ranks[i];
+      const gem = mesh(new THREE.OctahedronGeometry(0.3),
+        M(rank ? rankColors[rank] : 0x5766b8,
+          { emissive: rank ? rankColors[rank] : 0x2b3568, emissiveIntensity: rank ? 1.0 : 0.35 }),
+        0, 3.55, 0);
+      gem.scale.y = 1.45; gem.castShadow = false; gem.name = "spin";
+      door.add(gem);
+      if (locked) {
+        const lock = mesh(new THREE.BoxGeometry(0.52, 0.62, 0.18), M(0x8b93b8, { metalness: 0.6 }), 0, 1.5, 0.24);
+        door.add(lock);
+        const shackle = mesh(new THREE.TorusGeometry(0.2, 0.055, 6, 14, Math.PI), M(0x8b93b8, { metalness: 0.6 }), 0, 1.82, 0.24);
+        door.add(shackle);
+      }
+      const label = textSprite(
+        ["HEIST " + (i + 1) + (rank ? " · " + rank : locked ? " · LOCKED" : ""), lv.name],
+        ["#9fd8e8", locked ? "#8b93b8" : "#ffffff"], 2.9);
+      label.position.y = 4.35;
+      door.add(label);
+      // Paw-print path stones linking the doors in order.
+      const stone = mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.12, 8),
+        M(locked ? 0x2b3050 : 0x2ee6c8, locked ? {} : { emissive: 0x2ee6c8, emissiveIntensity: 0.4 }),
+        0, 0.06, 1.35);
+      door.add(stone);
+      door.userData = { idx: i, portal, locked };
+      mapGroup.add(door); mapDoors.push(door);
+    });
+    scene.add(mapGroup);
   }
 
   // ---------- geometry helpers ----------
@@ -173,14 +248,41 @@
   renderer.domElement.addEventListener("pointerdown", () => {
     MoonpawAudio.ensure();
     if (mode === "play") tossPebble();
+    if (mode === "map" && mapHover >= 0 && mapHover <= save.unlocked) startLevel(mapHover);
+  });
+  addEventListener("pointermove", e => {
+    if (mode !== "map" || !mapDoors.length) return;
+    ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects(mapDoors.map(d => d.userData.portal));
+    mapHover = hits.length ? hits[0].object.userData.levelIdx : -1;
+    mapDoors.forEach(d => {
+      const on = d.userData.idx === mapHover;
+      d.scale.setScalar(on ? 1.09 : 1);
+      d.userData.portal.material.opacity = d.userData.locked ? 0.55 : on ? 0.75 : 0.4;
+    });
+    const tip = $("mapTip");
+    if (mapHover >= 0) {
+      const lv = MoonpawLevels.levels[mapHover];
+      const locked = mapHover > save.unlocked;
+      tip.innerHTML = "<b style='font-family:Fredoka;font-size:17px;color:#fff'>Heist " + (mapHover + 1) +
+        " · " + lv.name + "</b><br><span style='font-size:13px;font-weight:700;color:#bcd2ff'>" + lv.desc +
+        "</span><br><b style='color:#ffb340;font-size:13px'>" +
+        (locked ? "Locked — finish the wing before" : save.ranks[mapHover] ? "Rank " + save.ranks[mapHover] + " · click to replay" : "Click to start") + "</b>";
+      tip.style.display = "block";
+      tip.style.left = Math.min(e.clientX + 18, innerWidth - 300) + "px";
+      tip.style.top = (e.clientY + 16) + "px";
+      renderer.domElement.style.cursor = locked ? "default" : "pointer";
+    } else { tip.style.display = "none"; renderer.domElement.style.cursor = "default"; }
   });
   $("playBtn").onclick = () => { MoonpawAudio.ensure(); startLevel(Math.min(save.unlocked, 11)); };
   $("trainBtn").onclick = () => { MoonpawAudio.ensure(); startTutorial(); };
   $("skipBtn").onclick = () => endTutorial(true);
-  $("mapBtn").onclick = () => { buildMap(); mode = "map"; showScreen("mapScreen"); };
+  $("mapBtn").onclick = () => { MoonpawAudio.ensure(); buildMap(); };
   $("mapBackBtn").onclick = () => { mode = "title"; showScreen("titleScreen"); };
-  $("winMapBtn").onclick = () => { buildMap(); mode = "map"; showScreen("mapScreen"); };
-  $("pauseMapBtn").onclick = () => { buildMap(); mode = "map"; showScreen("mapScreen"); };
+  $("mapBack2Btn").onclick = () => { clearLevel(); startLevel(0); mode = "title"; showScreen("titleScreen"); };
+  $("winMapBtn").onclick = () => buildMap();
+  $("pauseMapBtn").onclick = () => buildMap();
   $("resumeBtn").onclick = () => { mode = "play"; showScreen(null); };
   $("nextBtn").onclick = () => startLevel(Math.min(levelIdx + 1, 11));
 
@@ -569,9 +671,16 @@
       world.portal.material.opacity = 0.24 + Math.sin(clock * 3) * 0.09;
       world.group.traverse(o => { if (o.name === "spin") o.rotation.y += dt * 0.9; });
     }
-    const followX = mode === "play" ? P.x * 0.1 : Math.sin(clock * 0.07) * 1.6;
-    camera.position.set(camBase.x + followX, camBase.y, camBase.z);
-    camera.lookAt(followX * 0.7, 0.6, -1.1);
+    if (mode === "map") {
+      const a = Math.sin(clock * 0.11) * 0.34;
+      camera.position.set(Math.sin(a) * 25, 16.5 + Math.sin(clock * 0.07) * 1.2, Math.cos(a) * 25);
+      camera.lookAt(0, 1.1, -0.6);
+      if (mapGroup) mapGroup.traverse(o => { if (o.name === "spin") o.rotation.y += dt * 1.8; });
+    } else {
+      const followX = mode === "play" ? P.x * 0.1 : Math.sin(clock * 0.07) * 1.6;
+      camera.position.set(camBase.x + followX, camBase.y, camBase.z);
+      camera.lookAt(followX * 0.7, 0.6, -1.1);
+    }
     renderer.render(scene, camera);
   }
 
@@ -599,7 +708,7 @@
     } else if (n === 3) {
       startLevel(2); save.unlocked = Math.max(save.unlocked, 7);
       save.ranks = { 0: "S", 1: "S", 2: "A", 3: "S", 4: "B", 5: "A", 6: "S" };
-      buildMap(); mode = "map"; showScreen("mapScreen");
+      buildMap();
     } else if (n === 4) {
       startLevel(5); elapsed = 42; seen = 0; alarms = 0; lootGot = level.loot.length;
       P.hasGem = true; win();
