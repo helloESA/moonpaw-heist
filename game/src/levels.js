@@ -35,12 +35,27 @@ const MoonpawLevels = (() => {
     ["The Eclipse Engine", "They built a machine to steal the dark."],
     ["Throne of the Moonpaw", "The final sapphire. The perfect ghost run."],
   ];
+
+  // Each wing dresses its cover slots in its own museum props, so no two
+  // wings hide behind the same furniture.
+  const wingProps = [
+    ["case", "sarcophagus", "statue", "harp", "armor", "globe", "clock", "totem", "case", "fossil", "cannon"],
+    ["fossil", "clock", "globe", "telescope", "armor", "case", "sarcophagus", "harp", "totem", "cannon", "statue"],
+    ["globe", "telescope", "case", "totem", "statue", "sarcophagus", "harp", "fossil", "cannon", "clock", "armor"],
+    ["totem", "case", "fossil", "cannon", "harp", "globe", "sarcophagus", "statue", "telescope", "clock", "armor"],
+    ["sarcophagus", "statue", "clock", "case", "totem", "harp", "globe", "armor", "fossil", "telescope", "cannon"],
+    ["telescope", "globe", "harp", "fossil", "case", "clock", "armor", "sarcophagus", "totem", "cannon", "statue"],
+    ["clock", "case", "totem", "sarcophagus", "cannon", "statue", "fossil", "globe", "harp", "armor", "telescope"],
+    ["harp", "fossil", "sarcophagus", "globe", "totem", "case", "cannon", "telescope", "clock", "statue", "armor"],
+  ];
   function build(i) {
     const t = i; // 0..11 difficulty tier
     const cover = baseCover.map(c => ({ ...c }));
     if (t >= 3) cover.push(C(-3.6, 4.6, 2.2, 1.1, "crate"), C(7.6, 2.2, 1.4, 1.4, "statue"));
     if (t >= 12) cover.push(C(-5.2, 0.6, 1.3, 1.3, "statue"), C(6.6, 4.9, 2.0, 1.1, "crate"));
     if (t >= 7) cover.push(C(-8.2, 0.2, 1.3, 2.6, "case"), C(3.4, -1.6, 1.4, 1.4, "armor"), C(-0.6, -1.8, 1.2, 1.2, "crate"));
+    const props = wingProps[Math.floor(t / 3) % 8];
+    cover.forEach((c, k) => { c.type = props[k % props.length]; });
     const guards = [
       G("lantern", [[-4.5, -4.6], [3.5, -4.6], [3.5, -0.8], [-4.5, -0.8]], 1),
       G("lantern", [[6.8, 4.8], [-2.5, 4.8], [-2.5, 1.8], [6.8, 1.8]], 0.92),

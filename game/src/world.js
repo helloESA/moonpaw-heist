@@ -169,6 +169,119 @@ const MoonpawWorld = (() => {
       const spear = mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.7, 6), M(0x8a5a33), 0.56, 1.5, 0.1);
       g.add(spear);
       g.add(mesh(new THREE.ConeGeometry(0.1, 0.34, 6), steel, 0.56, 3.0, 0.1));
+    } else if (c.type === "sarcophagus") {
+      const gold = M(0xc9a24d, { metalness: 0.55, roughness: 0.35 });
+      g.add(mesh(new THREE.BoxGeometry(c.w, 0.55, c.d), M(0x14666b), 0, 0.28, 0));
+      g.add(mesh(new THREE.BoxGeometry(c.w * 0.94, 0.62, c.d * 0.88), gold, 0, 0.86, 0));
+      const lid = mesh(new THREE.CylinderGeometry(c.d * 0.44, c.d * 0.44, c.w * 0.9, 10, 1, false, 0, Math.PI), M(0xe8c877, { metalness: 0.5 }), 0, 1.17, 0);
+      lid.rotation.z = Math.PI / 2; lid.rotation.y = Math.PI / 2; g.add(lid);
+      g.add(mesh(new THREE.SphereGeometry(0.3, 10, 8), gold, -c.w * 0.34, 1.42, 0));
+      [-0.14, 0.14].forEach(z => g.add(mesh(new THREE.SphereGeometry(0.055, 7, 6), M(0x141b3d), -c.w * 0.34 - 0.24, 1.5, z)));
+      g.add(mesh(new THREE.ConeGeometry(0.16, 0.5, 7), M(0x2e7fe0, { emissive: 0x1e5fb0, emissiveIntensity: 0.5 }), -c.w * 0.34, 1.86, 0));
+      [-0.2, 0.05, 0.3].forEach(x => g.add(mesh(new THREE.BoxGeometry(0.13, 0.5, c.d * 0.92), M(0x2e7fe0), x * c.w, 0.9, 0)));
+    } else if (c.type === "globe") {
+      g.add(mesh(new THREE.CylinderGeometry(0.52, 0.66, 0.5, 9), M(0x4a2c17), 0, 0.25, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.75, 7), M(0xc9a24d, { metalness: 0.55 }), 0, 0.85, 0));
+      const ball = mesh(new THREE.SphereGeometry(0.82, 16, 12), M(0x1e6f8e, { roughness: 0.45 }), 0, 1.95, 0);
+      ball.rotation.z = 0.41; ball.name = "spin"; g.add(ball);
+      [[0.45, 2.35, 0.55, 0.34], [-0.5, 1.8, 0.5, 0.28], [0.1, 1.45, 0.68, 0.24], [-0.25, 2.5, -0.45, 0.3]].forEach(([x, y, z, r]) => {
+        const land = mesh(new THREE.SphereGeometry(r, 9, 7), M(0x3f9e5f, { roughness: 0.8 }), x, y, z);
+        land.scale.set(1, 0.75, 0.45); g.add(land);
+      });
+      const ring = mesh(new THREE.TorusGeometry(0.92, 0.045, 6, 26), M(0xc9a24d, { metalness: 0.6 }), 0, 1.95, 0);
+      ring.rotation.y = 0.5; ring.rotation.x = 0.41; g.add(ring);
+    } else if (c.type === "telescope") {
+      const brass = M(0xc98d4b, { metalness: 0.65, roughness: 0.3 });
+      g.add(mesh(new THREE.CylinderGeometry(0.55, 0.7, 0.34, 9), M(0x39468c), 0, 0.17, 0));
+      for (let i = 0; i < 3; i++) {
+        const leg = mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.35, 6), M(0x4a2c17), Math.cos(i * 2.1) * 0.34, 0.85, Math.sin(i * 2.1) * 0.34);
+        leg.rotation.z = Math.cos(i * 2.1) * 0.42; leg.rotation.x = -Math.sin(i * 2.1) * 0.42; g.add(leg);
+      }
+      const tube = mesh(new THREE.CylinderGeometry(0.21, 0.3, 2.1, 11), brass, 0.18, 1.95, 0);
+      tube.rotation.z = 1.02; g.add(tube);
+      const rim = mesh(new THREE.TorusGeometry(0.3, 0.06, 6, 14), M(0xe8c877, { metalness: 0.6 }), 1.06, 2.5, 0);
+      rim.rotation.y = Math.PI / 2; rim.rotation.x = 0.55; g.add(rim);
+      const lens = mesh(new THREE.CircleGeometry(0.26, 14), M(0x7fd8ff, { emissive: 0x2e7fe0, emissiveIntensity: 0.9 }), 1.07, 2.51, 0);
+      lens.rotation.y = Math.PI / 2; lens.rotation.x = 0.55; lens.castShadow = false; g.add(lens);
+      const eye = mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.42, 8), M(0x2a1e4f), -0.78, 1.42, 0);
+      eye.rotation.z = 1.02; g.add(eye);
+    } else if (c.type === "clock") {
+      g.add(mesh(new THREE.BoxGeometry(0.95, 2.75, 0.62), M(0x4a2c17), 0, 1.38, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.12, 0.3, 0.74), M(0xc9a24d, { metalness: 0.5 }), 0, 2.9, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.12, 0.26, 0.74), M(0x6b4423), 0, 0.13, 0));
+      const face = mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.09, 18), M(0xf7e8b0, { emissive: 0x8a7433, emissiveIntensity: 0.35 }), 0, 2.32, 0.33);
+      face.rotation.x = Math.PI / 2; g.add(face);
+      const rim = mesh(new THREE.TorusGeometry(0.4, 0.045, 6, 20), M(0xc9a24d, { metalness: 0.6 }), 0, 2.32, 0.38); g.add(rim);
+      [[0, 2.44, 0.05, 0.3], [0.13, 2.32, 0.36, 0.05]].forEach(([x, y, w, h]) =>
+        g.add(mesh(new THREE.BoxGeometry(w, h, 0.04), M(0x141b3d), x, y, 0.39)));
+      g.add(mesh(new THREE.BoxGeometry(0.52, 1.25, 0.05), M(0x9fd8e8, { transparent: true, opacity: 0.3 }), 0, 1.15, 0.33));
+      const pend = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 5), M(0xc9a24d, { metalness: 0.6 }), 0.14, 1.25, 0.3);
+      pend.rotation.z = 0.28; g.add(pend);
+      g.add(mesh(new THREE.SphereGeometry(0.14, 9, 7), M(0xe8c877, { metalness: 0.6 }), 0.27, 0.82, 0.3));
+    } else if (c.type === "harp") {
+      const gold = M(0xc9a24d, { metalness: 0.55, roughness: 0.35 });
+      g.add(mesh(new THREE.BoxGeometry(1.25, 0.3, 0.6), M(0x6b4423), 0, 0.15, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.35, 8), gold, -0.52, 1.45, 0));
+      const neck = mesh(new THREE.TorusGeometry(0.78, 0.09, 7, 16, Math.PI * 0.62), gold, 0.08, 2.02, 0);
+      neck.rotation.z = 2.25; g.add(neck);
+      const board = mesh(new THREE.BoxGeometry(0.16, 2.0, 0.42), M(0x8a5a33), 0.5, 1.28, 0);
+      board.rotation.z = 0.34; g.add(board);
+      for (let i = 0; i < 7; i++) {
+        const t = i / 6, top = 2.58 - t * 0.95;
+        const str = mesh(new THREE.CylinderGeometry(0.012, 0.012, top - 0.32, 4),
+          M(0xf7e8b0, { emissive: 0x8a7433, emissiveIntensity: 0.5 }), -0.4 + t * 0.78, (top + 0.32) / 2, 0);
+        str.castShadow = false; g.add(str);
+      }
+      g.add(mesh(new THREE.SphereGeometry(0.15, 9, 7), gold, -0.52, 2.72, 0));
+    } else if (c.type === "fossil") {
+      const bone = M(0xe8e2cc, { roughness: 0.9 });
+      g.add(mesh(new THREE.BoxGeometry(c.w, 0.42, c.d), M(0x39468c), 0, 0.21, 0));
+      const pts = [];
+      for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new THREE.Vector3(-c.w * 0.42 + t * c.w * 0.84, 1.05 + Math.sin(t * Math.PI) * 0.55, 0)); }
+      g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, 0.075, 6), bone));
+      for (let i = 1; i < 8; i++) {
+        const p = pts[i], rib = mesh(new THREE.TorusGeometry(0.52 - Math.abs(i - 4) * 0.05, 0.04, 5, 14, Math.PI), bone, p.x, p.y, 0);
+        rib.rotation.y = Math.PI / 2; rib.rotation.x = Math.PI; g.add(rib);
+        g.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, p.y - 0.42, 5), M(0x8b93b8), p.x, (p.y + 0.42) / 2, 0));
+      }
+      const skull = mesh(new THREE.SphereGeometry(0.34, 10, 8), bone, -c.w * 0.5, 1.18, 0);
+      skull.scale.set(1.45, 0.8, 0.85); g.add(skull);
+      g.add(mesh(new THREE.ConeGeometry(0.09, 0.85, 6), bone, c.w * 0.52, 1.25, 0)).children;
+      const tail = g.children[g.children.length - 1]; tail.rotation.z = -1.15;
+      [-0.13, 0.13].forEach(z => g.add(mesh(new THREE.SphereGeometry(0.07, 7, 6), M(0x141b3d), -c.w * 0.56, 1.26, z)));
+    } else if (c.type === "cannon") {
+      const iron = M(0x2c3248, { metalness: 0.65, roughness: 0.4 });
+      g.add(mesh(new THREE.BoxGeometry(1.5, 0.34, 0.85), M(0x6b4423), -0.1, 0.5, 0));
+      const barrel = mesh(new THREE.CylinderGeometry(0.19, 0.27, 1.95, 11), iron, 0.12, 1.02, 0);
+      barrel.rotation.z = Math.PI / 2 - 0.24; g.add(barrel);
+      const muzzle = mesh(new THREE.TorusGeometry(0.21, 0.055, 6, 14), M(0xc9a24d, { metalness: 0.55 }), 1.05, 1.25, 0);
+      muzzle.rotation.y = Math.PI / 2; muzzle.rotation.x = 0.24; g.add(muzzle);
+      g.add(mesh(new THREE.SphereGeometry(0.17, 9, 7), iron, -0.85, 0.82, 0));
+      [-0.48, 0.48].forEach(z => {
+        const wheel = mesh(new THREE.TorusGeometry(0.44, 0.09, 7, 16), M(0x8a5a33), -0.25, 0.46, z);
+        g.add(wheel);
+        for (let i = 0; i < 3; i++) {
+          const spoke = mesh(new THREE.BoxGeometry(0.8, 0.07, 0.06), M(0xc98d4b), -0.25, 0.46, z);
+          spoke.rotation.z = i * Math.PI / 3; g.add(spoke);
+        }
+      });
+      [[-0.75, 0.72], [-0.45, 0.72], [-0.6, 1.02]].forEach(([x, y]) =>
+        g.add(mesh(new THREE.SphereGeometry(0.19, 9, 7), iron, x - 0.35, y - 0.55, 0.62)));
+    } else if (c.type === "totem") {
+      const cols = [0xa52a3a, 0x14666b, 0xe8a33d, 0x2a4d8f];
+      g.add(mesh(new THREE.CylinderGeometry(0.58, 0.7, 0.36, 9), M(0x4a2c17), 0, 0.18, 0));
+      for (let i = 0; i < 4; i++) {
+        const y = 0.72 + i * 0.62;
+        g.add(mesh(new THREE.CylinderGeometry(0.42 - i * 0.03, 0.45 - i * 0.03, 0.6, 9), M(cols[i]), 0, y, 0));
+        [-0.16, 0.16].forEach(x => g.add(mesh(new THREE.SphereGeometry(0.085, 8, 6),
+          M(0xf7e8b0, { emissive: 0x8a7433, emissiveIntensity: 0.45 }), x, y + 0.1, 0.4 - i * 0.03)));
+        g.add(mesh(new THREE.BoxGeometry(0.3, 0.07, 0.06), M(0xf7e8b0), 0, y - 0.14, 0.42 - i * 0.03));
+        if (i % 2 === 0) [-0.55, 0.55].forEach(x => {
+          const wing = mesh(new THREE.BoxGeometry(0.5, 0.16, 0.08), M(cols[(i + 1) % 4]), x, y + 0.18, 0);
+          wing.rotation.z = x > 0 ? 0.5 : -0.5; g.add(wing);
+        });
+      }
+      g.add(mesh(new THREE.ConeGeometry(0.2, 0.55, 7), M(0xe8c877, { metalness: 0.5 }), 0, 3.32, 0));
     } else { // crate
       g.add(mesh(new THREE.BoxGeometry(c.w, 1.25, c.d), M(0x7a4a26), 0, 0.63, 0));
       g.add(mesh(new THREE.BoxGeometry(c.w * 0.72, 0.85, c.d * 0.8), M(0x8a5a33), 0.18, 1.68, 0));
@@ -178,6 +291,7 @@ const MoonpawWorld = (() => {
         g.add(band);
       });
     }
+    if (c.d > c.w * 1.25) g.rotation.y = Math.PI / 2;
     return g;
   }
   function buildLevel(scene, level) {
