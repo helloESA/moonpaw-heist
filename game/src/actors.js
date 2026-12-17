@@ -31,20 +31,31 @@ const MoonpawActors = (() => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     geo.setIndex(idx); geo.computeVertexNormals();
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffb340, transparent: true,
-      opacity: 0.46, depthWrite: false, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffc233, transparent: true,
+      opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
     const m = new THREE.Mesh(geo, mat);
     m.position.y = 0.07; m.renderOrder = 2;
     // Volumetric shaft from the lantern down into the sector.
     const shaft = new THREE.Mesh(
       new THREE.ConeGeometry(range * Math.tan(halfAngle), range, 20, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xffd97a, transparent: true, opacity: 0.07,
+      new THREE.MeshBasicMaterial({ color: 0xffd97a, transparent: true, opacity: 0.13,
         depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     shaft.rotation.x = -Math.PI / 2 - 0.16;
     shaft.position.set(0, 0.85, range / 2);
     shaft.renderOrder = 3;
-    const group = new THREE.Group(); group.add(m); group.add(shaft);
-    group.userData = { flat: mat, shaft: shaft.material };
+    // Hard edge so the danger sector parses at a glance, not as a light wash.
+    const edgePts = [new THREE.Vector3(0, 0.09, 0)];
+    for (let i = 0; i <= seg; i++) {
+      const a = -halfAngle + (2 * halfAngle * i) / seg;
+      edgePts.push(new THREE.Vector3(Math.sin(a) * range, 0.09, Math.cos(a) * range));
+    }
+    edgePts.push(new THREE.Vector3(0, 0.09, 0));
+    const edge = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(edgePts),
+      new THREE.LineBasicMaterial({ color: 0xff9d1c, transparent: true, opacity: 0.95 }));
+    edge.renderOrder = 4;
+    const group = new THREE.Group(); group.add(m); group.add(shaft); group.add(edge);
+    group.userData = { flat: mat, shaft: shaft.material, edge: edge.material };
     return group;
   }
   function buildCat() {

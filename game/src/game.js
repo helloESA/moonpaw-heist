@@ -17,21 +17,21 @@
   renderer.outputEncoding = THREE.sRGBEncoding;
   $("stage").appendChild(renderer.domElement);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x131a42);
-  scene.fog = new THREE.Fog(0x131a42, 46, 95);
+  scene.background = new THREE.Color(0x1d2760);
+  scene.fog = new THREE.Fog(0x1d2760, 46, 95);
   const camera = new THREE.PerspectiveCamera(41, innerWidth / innerHeight, 0.1, 220);
-  const camBase = new THREE.Vector3(0, 18.5, 23.5);
+  const camBase = new THREE.Vector3(0, 15.2, 19.2);
   camera.position.copy(camBase); camera.lookAt(0, 0.6, -1.1);
   const alertLight = new THREE.PointLight(0xff3b30, 0, 34);
   alertLight.position.set(0, 6.5, 0); scene.add(alertLight);
-  const hemi = new THREE.HemisphereLight(0xaebfff, 0x241a52, 0.95); scene.add(hemi);
-  const moonLight = new THREE.DirectionalLight(0xdfe9ff, 1.3);
+  const hemi = new THREE.HemisphereLight(0xaebfff, 0x2c2060, 1.3); scene.add(hemi);
+  const moonLight = new THREE.DirectionalLight(0xdfe9ff, 1.6);
   moonLight.position.set(11, 20, 7); moonLight.castShadow = true;
   moonLight.shadow.mapSize.set(2048, 2048);
   Object.assign(moonLight.shadow.camera, { left: -16, right: 16, top: 14, bottom: -14, far: 60 });
   moonLight.shadow.bias = -0.0004;
   scene.add(moonLight);
-  const warm = new THREE.PointLight(0xffb340, 0.32, 30); warm.position.set(0, 6.5, 3); scene.add(warm);
+  const warm = new THREE.PointLight(0xffb340, 0.55, 30); warm.position.set(0, 6.5, 3); scene.add(warm);
   MoonpawWorld.buildHall(scene);
   addEventListener("resize", () => {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -72,11 +72,11 @@
     clearLevel();
     levelIdx = idx; level = MoonpawLevels.levels[idx];
     world = MoonpawWorld.buildLevel(scene, level);
-    cat = MoonpawActors.buildCat(); cat.userData.baseScale = 1.38; scene.add(cat);
+    cat = MoonpawActors.buildCat(); cat.userData.baseScale = 1.55; scene.add(cat);
     P.x = level.start.x; P.z = level.start.z; P.angle = Math.PI / 2; P.hasGem = false;
     cat.userData.sack.visible = false;
     guards = level.guards.map(gd => {
-      const model = MoonpawActors.buildGuard(gd.type); model.userData.baseScale = 1.22; scene.add(model);
+      const model = MoonpawActors.buildGuard(gd.type); model.userData.baseScale = 1.34; scene.add(model);
       return { kind: "guard", type: gd.type, model, path: gd.path, wp: 1 % gd.path.length,
         x: gd.path[0][0], z: gd.path[0][1], angle: 0, detect: 0, state: "patrol",
         wait: 0, tx: 0, tz: 0, phase: Math.random() * 9, speedMul: gd.speed, saidQ: false };
@@ -88,7 +88,7 @@
         angle: cd.base, detect: 0, phase: Math.random() * 9, saidQ: false };
     });
     dogs = level.dogs.map(dd => {
-      const model = MoonpawActors.buildDog(); model.userData.baseScale = 1.3; scene.add(model);
+      const model = MoonpawActors.buildDog(); model.userData.baseScale = 1.45; scene.add(model);
       return { kind: "dog", type: "hound", model, path: dd.path, wp: 1 % dd.path.length,
         x: dd.path[0][0], z: dd.path[0][1], angle: 0, detect: 0, state: "patrol",
         wait: 0, tx: 0, tz: 0, phase: Math.random() * 9, speedMul: dd.speed, barked: false };
@@ -541,8 +541,8 @@
     const u = P.x * Math.cos(0.42) - P.z * Math.sin(0.42);
     inBeam = Math.abs(u - beamX) < 2.3;
     const dim = eclipseOn ? 0.32 : 1;
-    hemi.intensity += (0.95 * dim - hemi.intensity) * dt * 2.2;
-    moonLight.intensity += (1.3 * (eclipseOn ? 0.22 : 1) - moonLight.intensity) * dt * 2.2;
+    hemi.intensity += (1.3 * dim - hemi.intensity) * dt * 2.2;
+    moonLight.intensity += (1.6 * (eclipseOn ? 0.22 : 1) - moonLight.intensity) * dt * 2.2;
     world.bandMat.opacity += ((eclipseOn ? 0.015 : 0.13) - world.bandMat.opacity) * dt * 2.2;
     world.shaftMat.opacity = world.bandMat.opacity * 0.27;
 

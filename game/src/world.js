@@ -207,6 +207,15 @@ const MoonpawWorld = (() => {
         side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
     portal.position.y = 1.55; portal.renderOrder = 3; exit.add(portal);
     const exitLight = new THREE.PointLight(0x2ee6c8, 1.0, 6); exitLight.position.set(0, 1.8, 0.6); exit.add(exitLight);
+    const exitSignTex = canvasTexture(256, 96, (c) => {
+      c.fillStyle = "#0b3d34"; c.fillRect(0, 0, 256, 96);
+      c.strokeStyle = "#2ee6c8"; c.lineWidth = 6; c.strokeRect(4, 4, 248, 88);
+      c.fillStyle = "#a7fff0"; c.font = "900 52px Fredoka, sans-serif";
+      c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("EXIT", 128, 52);
+    });
+    const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.56),
+      new THREE.MeshBasicMaterial({ map: exitSignTex, transparent: false }));
+    exitSign.position.set(0, 3.35, 0.25); exit.add(exitSign);
     g.add(exit);
     // Loot: little gold relics on plinths.
     const lootMeshes = level.loot.map(l => {
