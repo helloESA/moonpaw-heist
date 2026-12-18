@@ -17,7 +17,7 @@ const MoonpawActors = (() => {
     g.fillStyle = color; g.fillText(text, 64, 68);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
-    sp.scale.set(0.85, 0.85, 1); sp.visible = false;
+    sp.scale.set(1.35, 1.35, 1); sp.visible = false;
     return sp;
   }
   // Flat vision sector on the floor; colour shifts amber -> coral as detection fills.
@@ -128,9 +128,15 @@ const MoonpawActors = (() => {
     const cage = mesh(new THREE.TorusGeometry(0.16, 0.028, 6, 14), gold, 0.52, 0.92, 0.3);
     cage.rotation.x = Math.PI / 2; g.add(cage);
     const cone = visionCone(st.range, st.half); g.add(cone);
-    const q = labelSprite("?", "#ffb340"); q.position.y = 2.55; g.add(q);
-    const bang = labelSprite("!", "#ff6b57"); bang.position.y = 2.55; g.add(bang);
-    g.userData = { style: st, cone, q, bang, lantern };
+    const q = labelSprite("?", "#ffb340"); q.position.y = 2.7; g.add(q);
+    const bang = labelSprite("!", "#ff6b57"); bang.position.y = 2.7; g.add(bang);
+    // Detection ring under the guard: fills amber -> red as suspicion rises,
+    // so cause and effect read in a single frozen frame.
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 32),
+      new THREE.MeshBasicMaterial({ color: 0xffb340, transparent: true, opacity: 0,
+        side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; ring.renderOrder = 3; g.add(ring);
+    g.userData = { style: st, cone, q, bang, lantern, ring };
     return g;
   }
   function buildDog() {

@@ -45,6 +45,7 @@
   let cat = null, guards = [], cams = [], dogs = [];
   const P = { x: 0, z: 0, angle: 0, speed: 0, sneak: false, hasGem: false, moving: false };
   let alarms = 0, seen = 0, lootGot = 0, elapsed = 0, detectMax = 0;
+  let nearMissT = 0, nearMissPct = 0, prevDetect = 0;
   let escapeT = -1, tickT = 0; // lockdown countdown after the sapphire is stolen
   let eclipseT = 24, eclipseOn = false, beamX = 0, inBeam = false;
   let pebble = null, rings = [], laserCooldown = 0, stepT = 0, guardStepT = 0, toastT = 0;
@@ -508,6 +509,29 @@
     } else a.detect = clamp(a.detect - dt * (a.state === "chase" ? 0.1 : 0.34), 0, 1);
     return visible;
   }
+  // Loot pickup burst: gold sparks fountain where the relic was taken.
+  const sparks = [];
+  function burst(x, z, color) {
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.09),
+        new THREE.MeshBasicMaterial({ color, transparent: true }));
+      m.position.set(x, 0.8, z);
+      const a = Math.random() * Math.PI * 2, v = 1.2 + Math.random() * 1.6;
+      sparks.push({ m, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 2.4 + Math.random() * 1.8, t: 0 });
+      scene.add(m);
+    }
+  }
+  function updateSparks(dt) {
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i]; s.t += dt;
+      s.vy -= 6.5 * dt;
+      s.m.position.x += s.vx * dt; s.m.position.z += s.vz * dt;
+      s.m.position.y = Math.max(0.12, s.m.position.y + s.vy * dt);
+      s.m.rotation.y += dt * 9;
+      s.m.material.opacity = Math.max(0, 1 - s.t / 0.9);
+      if (s.t > 0.9) { scene.remove(s.m); sparks.splice(i, 1); }
+    }
+  }
   function paintCone(a) {
     const u = a.model.userData.cone.userData;
     const hot = a.detect;
@@ -516,6 +540,15 @@
     u.shaft.opacity = 0.05 + hot * 0.08;
     a.model.userData.q.visible = hot > 0.3 && hot < 1;
     a.model.userData.bang.visible = hot >= 1 || a.state === "chase";
+    const ring = a.model.userData.ring;
+    if (ring) {
+      ring.material.opacity = hot > 0.05 ? 0.35 + hot * 0.6 : 0;
+      ring.material.color.setHSL(0.11 - hot * 0.11, 0.95, 0.55);
+      const pulse = a.state === "chase" ? 1.25 + Math.sin(clock * 10) * 0.12 : 0.7 + hot * 0.6;
+      ring.scale.set(pulse, pulse, 1);
+    }
+    // Chase lunge: the whole guard leans into the pursuit.
+    a.model.rotation.x = a.state === "chase" ? 0.22 : hot > 0.3 ? 0.08 : 0;
   }
   function update(dt) {
     elapsed += dt;
@@ -654,12 +687,33 @@
     world.lootMeshes.forEach(lg => {
       if (!lg.userData.taken && dist2(P.x, P.z, lg.userData.x, lg.userData.z) < 0.95) {
         lg.userData.taken = true; lg.visible = false; lootGot++;
+        burst(lg.userData.x, lg.userData.z, 0xffd97a);
         MoonpawAudio.loot(); toast("Relic pocketed (" + lootGot + "/" + level.loot.length + ")");
       }
     });
     if (P.hasGem && dist2(P.x, P.z, level.exit.x, level.exit.z) < 1.35) win();
+    updateSparks(dt);
+    // Near miss: suspicion peaked above 55% then broke off without a chase.
+    nearMissT = Math.max(0, nearMissT - dt);
+    if (prevDetect > 0.55 && detectMax < 0.3 && nearMissT <= 0) {
+      nearMissPct = Math.round(prevDetect * 100); nearMissT = 2.2;
+    }
+    if (detectMax > prevDetect || detectMax < 0.3) prevDetect = detectMax;
+    else prevDetect = Math.max(prevDetect, detectMax);
     // HUD.
     $("alarmFill").style.width = (detectMax * 100).toFixed(0) + "%";
+    const banner = $("stateBanner");
+    if (mode === "play" && detectMax > 0.3) {
+      banner.style.display = "block";
+      const pct = Math.round(detectMax * 100);
+      if (detectMax >= 1) { banner.textContent = "SPOTTED !"; banner.style.background = "#ff6b57"; banner.style.color = "#2a0d08"; }
+      else { banner.textContent = "SUSPICIOUS ? " + pct + "%"; banner.style.background = "#ffc233"; banner.style.color = "#2a1c05"; }
+    } else if (mode === "play" && nearMissT > 0) {
+      banner.style.display = "block";
+      banner.textContent = "NEAR MISS " + nearMissPct + "%";
+      banner.style.background = "#101736"; banner.style.color = "#ffe9a8";
+      banner.style.border = "2px solid #ffc233";
+    } else banner.style.display = "none";
     $("alarmLab").textContent = detectMax >= 1 ? "SPOTTED" : detectMax > 0.3 ? "SUSPICIOUS ?" :
       P.hasGem ? "THEFT ALARM" :
       alarms ? "ALARMS " + alarms + "/3" : (inBeam && !eclipseOn ? "IN MOONLIGHT" : "UNSEEN");
@@ -819,21 +873,26 @@
     if (n === 1) { // cover: vault wing, mid-prowl in the statue's shadow
       startLevel(5);
       P.x = -2.6; P.z = 2.4; P.angle = 2.2; P.sneak = true;
-      guards[0].x = 1.8; guards[0].z = -3.4; guards[0].angle = 2.6; guards[0].detect = 0.42;
+      guards[0].x = 1.8; guards[0].z = -3.4; guards[0].angle = 2.6; guards[0].detect = 0.68;
       guards[1].x = 5.2; guards[1].z = 3.2; guards[1].angle = -1.9;
       if (guards[2]) { guards[2].x = 8.4; guards[2].z = -1.4; guards[2].angle = 3.4; }
-      elapsed = 8.4; eclipseT = 12; update(0.016); guards.forEach(paintCone);
-      toast("Cross in the statue's shadow…");
+      elapsed = 8.4; eclipseT = 12; update(0.016); guards[0].detect = 0.68; detectMax = 0.68; update(0.0001); guards.forEach(paintCone);
+      toast("Near miss — break line of sight!"); burst(-2.6, 2.4, 0xffd97a); updateSparks(0.18);
     } else if (n === 2) { // hounds + lasers, alarm rising
       startLevel(9);
       P.x = 2.8; P.z = 4.4; P.angle = -0.7; P.hasGem = true;
       world.gem.visible = false; cat.userData.sack.visible = true;
-      guards[0].x = 0.4; guards[0].z = 1.2; guards[0].angle = 0.9; guards[0].detect = 0.66;
-      if (dogs[0]) { dogs[0].x = 5.6; dogs[0].z = 5.2; dogs[0].angle = -2.2; dogs[0].detect = 0.8; }
+      guards[0].x = 0.4; guards[0].z = 1.2; guards[0].angle = 0.9; guards[0].detect = 1; guards[0].state = "chase";
+      if (dogs[0]) { dogs[0].x = 5.6; dogs[0].z = 5.2; dogs[0].angle = -2.2; dogs[0].detect = 1; dogs[0].state = "chase"; dogs[0].model.userData.bang.visible = true; }
       alarms = 1; elapsed = 47; eclipseT = 5;
       setObjective("Sapphire in the sack. Reach the <b>teal arch</b> — <span class='warn'>the hound is close</span>.");
-      update(0.016); guards.forEach(paintCone);
-    } else if (n === 3) {
+      update(0.016);
+      guards[0].detect = 1; guards[0].state = "chase"; guards.forEach(paintCone);
+      const bn = $("stateBanner");
+      bn.style.display = "block"; bn.textContent = "SPOTTED !";
+      bn.style.background = "#ff6b57"; bn.style.color = "#2a0d08";
+      $("alarmLab").textContent = "SPOTTED"; $("alarmFill").style.width = "100%";
+    } else if (n === 4) {
       startLevel(2); save.unlocked = Math.max(save.unlocked, 15);
       save.ranks = { 0: "S", 1: "S", 2: "A", 3: "S", 4: "B", 5: "A", 6: "S", 7: "A", 8: "S", 9: "B", 10: "A", 11: "S", 12: "A", 13: "S" };
       buildMap();
@@ -848,12 +907,12 @@
       $("timerVal").textContent = "0:31"; $("timerVal").style.color = "#ffb340";
       $("alarmLab").textContent = "THEFT ALARM";
       setObjective("Alarm bells ringing! Reach the <b>teal arch</b> before <span class='warn'>lockdown</span>.");
-    } else if (n === 5) {
+    } else if (n === 3) {
       startLevel(2); save.unlocked = 15;
       save.ranks = { 0: "S", 1: "S", 2: "A", 3: "S", 4: "B", 5: "A", 6: "S", 7: "A", 8: "S", 9: "B", 10: "A", 11: "S", 12: "A", 13: "S" };
       save.loot = { 0: 2, 1: 2, 2: 1, 3: 3, 4: 2, 5: 3, 6: 2, 7: 3, 8: 2, 9: 3, 10: 2, 11: 3, 12: 2, 13: 3 };
       buildGallery();
-    } else if (n === 4) {
+    } else if (n === 5) {
       startLevel(5); elapsed = 42; seen = 0; alarms = 0; lootGot = level.loot.length;
       P.hasGem = true; win();
     }
